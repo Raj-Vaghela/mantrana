@@ -1,18 +1,34 @@
-<p align="center">
-  <img src="assets/logo.svg" width="96" height="96" alt="mantrana logo">
-</p>
+<!-- Text art made with chafa, FIGlet, Diagon and boxes. scripts/readme-art.mjs rebuilds it. -->
 
-<h1 align="center">mantrana</h1>
+```text
+                                   ██
+                                 ▄████▄
+                                ▐██████▌
+                               ▐██▀  ▀██▌
+                               ▐██    ██▌
+                               ▐██    ██▌
+                                 ▀████▀
+                            ▐██████████████▌
+                             ▀████████████▀
+                                ▀▀▀▀▀▀▀▀
 
-<p align="center"><strong>Counsel before your agent commits.</strong></p>
+███╗   ███╗ █████╗ ███╗   ██╗████████╗██████╗  █████╗ ███╗   ██╗ █████╗
+████╗ ████║██╔══██╗████╗  ██║╚══██╔══╝██╔══██╗██╔══██╗████╗  ██║██╔══██╗
+██╔████╔██║███████║██╔██╗ ██║   ██║   ██████╔╝███████║██╔██╗ ██║███████║
+██║╚██╔╝██║██╔══██║██║╚██╗██║   ██║   ██╔══██╗██╔══██║██║╚██╗██║██╔══██║
+██║ ╚═╝ ██║██║  ██║██║ ╚████║   ██║   ██║  ██║██║  ██║██║ ╚████║██║  ██║
+╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝
 
-<p align="center"><em>Mantrana</em> (मंत्रणा) is Sanskrit and Hindi for deliberation: the closed-door counsel where a decision is thought through before anyone acts.</p>
+                   counsel before your agent commits
+```
 
 <p align="center">
   <a href="https://github.com/Raj-Vaghela/mantrana/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Raj-Vaghela/mantrana/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://www.npmjs.com/package/mantrana"><img alt="npm" src="https://img.shields.io/npm/v/mantrana"></a>
+  <a href="https://www.npmjs.com/package/mantrana"><img alt="npm" src="https://img.shields.io/npm/v/mantrana?color=F5A524&labelColor=1B1D4E"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/Raj-Vaghela/mantrana"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/Raj-Vaghela/mantrana/badge"></a>
-  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-blue"></a>
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-F5A524?labelColor=1B1D4E"></a>
+  <img alt="Node 18.17 or newer" src="https://img.shields.io/badge/node-%E2%89%A518.17-F5A524?labelColor=1B1D4E">
+  <img alt="No runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-0-F5A524?labelColor=1B1D4E">
 </p>
 
 mantrana gives your coding agent an **advisor**: a second, usually stronger model that it consults at the moments that decide the outcome. Before it commits to an approach, when an error keeps coming back, and before it says the task is done, the advisor reads the session (every message, tool call and result) and sends back guidance the agent applies before it continues.
@@ -41,6 +57,27 @@ Restart your agent, then pick an advisor model:
 The advisor starts **off**, as Claude Code's does. Once it's on, your agent calls it when it judges a second opinion is worth it, or when you ask: “check this plan with the advisor”.
 
 ## What a call looks like
+
+```text
+ ┌──────────┐                       ┌────────┐                ┌─────────────┐
+ │Your agent│                       │mantrana│                │Advisor model│
+ └────┬─────┘                       └───┬────┘                └──────┬──────┘
+      │                                 │                            │
+      │ advisor("Is this plan sound?")  │                            │
+      │────────────────────────────────>│                            │
+      │                                 │                            │
+      │                                 │question + the whole session│
+      │                                 │───────────────────────────>│
+      │                                 │                            │
+      │                                 │          guidance          │
+      │                                 │<───────────────────────────│
+      │                                 │                            │
+      │Reviewed, Declined or Unavailable│                            │
+      │<────────────────────────────────│                            │
+ ┌────┴─────┐                       ┌───┴────┐                ┌──────┴──────┐
+ │Your agent│                       │mantrana│                │Advisor model│
+ └──────────┘                       └────────┘                └─────────────┘
+```
 
 An illustrative result, as the agent receives it:
 
@@ -137,6 +174,12 @@ mantrana print-config      # MCP JSON for any other MCP client
 
 ## What setup changes
 
+Setup shows the plan and asks first, backs up every file it edits, keeps unrelated entries, and never replaces an entry it didn't write unless you pass `--force`. It raises the agent's tool timeout to 15 minutes where the agent has one. `mantrana uninstall` reverses it.
+
+<details>
+<summary>Files setup edits, by agent</summary>
+<br>
+
 | Agent       | MCP registration                                                   | Skill or command                                              |
 | ----------- | ------------------------------------------------------------------ | ------------------------------------------------------------- |
 | Claude Code | `~/.claude.json` → `mcpServers.mantrana`                           | `~/.claude/skills/advisor`                                    |
@@ -148,7 +191,7 @@ mantrana print-config      # MCP JSON for any other MCP client
 | Qwen Code   | `~/.qwen/settings.json`                                            | `~/.qwen/commands/advisor.toml`, `~/.qwen/skills/advisor`     |
 | Gemini CLI  | `~/.gemini/settings.json`                                          | `~/.gemini/commands/advisor.toml`, `~/.agents/skills/advisor` |
 
-Setup shows the plan and asks first, backs up every file it edits, keeps unrelated entries, and never replaces an entry it didn't write unless you pass `--force`. It raises the agent's tool timeout to 15 minutes where the agent has one. `mantrana uninstall` reverses it.
+</details>
 
 Prefer plugins? The repo is also a Claude Code plugin and a Codex plugin (`.claude-plugin/`, `.codex-plugin/`). Use either the plugin or `mantrana setup` for an agent, not both. In Claude Code:
 
@@ -171,6 +214,25 @@ Bug reports, new agent adapters and fixes are welcome. Start with [CONTRIBUTING.
 The idea comes from Claude Code's advisor tool. The multi-agent setup approach (config locations, backups, and preserving unrelated entries) follows [REA](https://github.com/morluto/rea) (MIT).
 
 mantrana is an independent project. It is not affiliated with or endorsed by Anthropic, OpenAI, Google, GitHub, Anysphere, Alibaba or the OpenCode project. Product names are used only to say what mantrana works with.
+
+The text art in this README is made with [chafa](https://hpjansson.org/chafa/), [FIGlet](https://github.com/patorjk/figlet.js), [Diagon](https://github.com/ArthurSonzogni/Diagon) and [boxes](https://boxes.thomasjensen.com). [scripts/readme-art.mjs](scripts/readme-art.mjs) rebuilds it.
+
+## The name
+
+```text
+ / ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ \
+|  /~~\                                                         /~~\  |
+|\ \   |            mantraṇā  (Sanskrit and Hindi)             |   / /|
+| \   /|                                                       |\   / |
+|  ~~  |      deliberation: the closed-door counsel where      |  ~~  |
+|      |   a decision is thought through before anyone acts.   |      |
+|      |                                                       |      |
+ \     |~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~|     /
+  \   /                                                         \   /
+   ~~~                                                           ~~~
+```
+
+_Mantrana_ (मंत्रणा) is the counsel a ruler held behind closed doors before acting. mantrana brings that step to your coding agent.
 
 ## Licence
 
