@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/Raj-Vaghela/mantrana/discussions
+    about: Ask how to use mantrana or share how you use it.
+  - name: Report a security issue
+    url: https://github.com/Raj-Vaghela/mantrana/security/advisories/new
+    about: Please report vulnerabilities privately, not in a public issue.

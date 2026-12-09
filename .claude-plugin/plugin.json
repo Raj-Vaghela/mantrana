@@ -1,0 +1,19 @@
+{
+  "name": "mantrana",
+  "version": "0.1.0",
+  "description": "A second model reviews your work before you commit to an approach, when you're stuck, and before you call a task done. Pick any model with /advisor.",
+  "author": { "name": "Raj Vaghela" },
+  "homepage": "https://github.com/Raj-Vaghela/mantrana",
+  "repository": "https://github.com/Raj-Vaghela/mantrana",
+  "license": "MIT",
+  "keywords": ["advisor", "second-opinion", "code-review", "mcp-server"],
+  "icon": "./assets/icon.png",
+  "skills": "./skill",
+  "mcpServers": {
+    "mantrana": {
+      "command": "npx",
+      "args": ["-y", "mantrana@latest", "mcp"],
+      "env": { "MANTRANA_HOST": "claude-code" }
+    }
+  }
+}

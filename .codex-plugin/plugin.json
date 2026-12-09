@@ -1,0 +1,18 @@
+{
+  "name": "mantrana",
+  "version": "0.1.0",
+  "description": "A second model reviews your work before you commit to an approach, when you're stuck, and before you call a task done.",
+  "author": { "name": "Raj Vaghela" },
+  "homepage": "https://github.com/Raj-Vaghela/mantrana",
+  "license": "MIT",
+  "skills": "./skill",
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "interface": {
+    "displayName": "mantrana",
+    "shortDescription": "A second model that reviews your work",
+    "longDescription": "Consult a stronger model before committing to an approach, when stuck on a recurring error, and before declaring a task complete. Pick the model with $advisor.",
+    "category": "Developer Tools",
+    "capabilities": ["Interactive", "Read"],
+    "defaultPrompt": ["Consult the advisor before you continue.", "Set the advisor to a stronger model."]
+  }
+}

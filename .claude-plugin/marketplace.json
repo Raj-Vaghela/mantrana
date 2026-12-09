@@ -1,0 +1,14 @@
+{
+  "name": "mantrana",
+  "description": "mantrana: a second model that reviews your coding agent's work at key moments.",
+  "owner": { "name": "Raj Vaghela" },
+  "plugins": [
+    {
+      "name": "mantrana",
+      "version": "0.1.0",
+      "description": "A second model reviews your work at key moments. Pick any model with /advisor.",
+      "source": "./",
+      "category": "development"
+    }
+  ]
+}

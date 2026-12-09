@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="mantrana">
+  <rect width="512" height="512" rx="112" fill="#0E1116"/>
+  <path d="M256 92 C 304 160 336 214 336 258 A 80 80 0 0 1 176 258 C 176 214 208 160 256 92 Z" fill="#F5A524"/>
+  <path d="M256 190 C 280 224 294 250 294 272 A 38 38 0 0 1 218 272 C 218 250 232 224 256 190 Z" fill="#FFE1A1"/>
+  <path d="M120 342 H392 C 384 404 330 432 256 432 C 182 432 128 404 120 342 Z" fill="#F4F6F8"/>
+</svg>

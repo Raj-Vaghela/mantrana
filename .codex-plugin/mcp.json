@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "mantrana": {
+      "command": "npx",
+      "args": ["-y", "mantrana@latest", "mcp"],
+      "env": { "MANTRANA_HOST": "codex" },
+      "startup_timeout_sec": 30,
+      "tool_timeout_sec": 900
+    }
+  }
+}

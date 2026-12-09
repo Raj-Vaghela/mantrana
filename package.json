@@ -1,0 +1,61 @@
+{
+  "name": "mantrana",
+  "version": "0.1.0",
+  "description": "A second model that reviews your coding agent's work at key moments, like Claude Code's advisor. Works with Claude Code, Codex, Antigravity, OpenCode, Copilot CLI, Cursor, Qwen Code and Gemini CLI, using any model your agent's CLI offers.",
+  "type": "module",
+  "bin": {
+    "mantrana": "cli/mantrana.js"
+  },
+  "files": [
+    "cli",
+    "src",
+    "skill",
+    "assets/icon.png",
+    ".claude-plugin",
+    ".codex-plugin",
+    "server.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "test": "node --test test/unit.test.js test/advisor.test.js",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check": "npm run lint && npm test && npm pack --dry-run"
+  },
+  "mcpName": "io.github.Raj-Vaghela/mantrana",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Raj-Vaghela/mantrana.git"
+  },
+  "homepage": "https://github.com/Raj-Vaghela/mantrana#readme",
+  "bugs": {
+    "url": "https://github.com/Raj-Vaghela/mantrana/issues"
+  },
+  "keywords": [
+    "advisor",
+    "second-opinion",
+    "code-review",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-agents",
+    "coding-agent",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "opencode",
+    "copilot-cli",
+    "cursor",
+    "qwen-code",
+    "gemini-cli"
+  ],
+  "author": "Raj Vaghela",
+  "license": "MIT",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10"
+  }
+}

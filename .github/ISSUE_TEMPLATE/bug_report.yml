@@ -1,0 +1,61 @@
+name: Bug report
+description: Something doesn't work as described
+labels: [bug, triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please don't paste session transcripts, tokens or anything private: mantrana's logs can contain your code.
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      description: Where were you running mantrana?
+      options:
+        - Claude Code
+        - Codex
+        - Antigravity (agy CLI or IDE)
+        - OpenCode
+        - GitHub Copilot CLI
+        - Cursor
+        - Qwen Code
+        - Gemini CLI
+        - Other MCP client
+    validations:
+      required: true
+  - type: input
+    id: advisor
+    attributes:
+      label: Advisor model
+      description: The value you set with /advisor, e.g. opus or codex:gpt-6.2-sol
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. mantrana setup --host …
+        2. /advisor …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `mantrana doctor`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: "`mantrana --version`, your agent's version (e.g. `claude --version`), `node --version`, and your OS"
+      render: text
+    validations:
+      required: true

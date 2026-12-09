@@ -1,0 +1,36 @@
+name: Support a new agent or CLI
+description: Ask for (or offer to build) support for another coding agent
+labels: [new-agent, triage]
+body:
+  - type: input
+    id: agent
+    attributes:
+      label: Agent name and link
+    validations:
+      required: true
+  - type: textarea
+    id: headless
+    attributes:
+      label: Headless mode
+      description: The command that runs one prompt non-interactively with a chosen model, and its output format (text or JSON).
+    validations:
+      required: true
+  - type: textarea
+    id: models
+    attributes:
+      label: Listing models
+      description: Is there a command that lists the models the CLI offers?
+  - type: textarea
+    id: config
+    attributes:
+      label: Where it reads MCP servers, skills and slash commands
+  - type: textarea
+    id: sessions
+    attributes:
+      label: Where it stores session transcripts (if known)
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I'd like to build this (see docs/adding-an-agent.md)
