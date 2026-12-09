@@ -1,21 +1,26 @@
 <p align="center">
-  <img src="assets/logo.svg" width="96" height="96" alt="mantrana logo">
+  <img src="assets/readme/hero.svg" width="100%" alt="मंत्रणा, mantrana. Counsel before your agent commits. An advisor for your coding agent, on any model your CLIs offer.">
 </p>
-
-<h1 align="center">mantrana</h1>
-
-<p align="center"><strong>Counsel before your agent commits.</strong></p>
-
-<p align="center"><em>Mantrana</em> (मंत्रणा) is Sanskrit and Hindi for deliberation: the closed-door counsel where a decision is thought through before anyone acts.</p>
 
 <p align="center">
   <a href="https://github.com/Raj-Vaghela/mantrana/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Raj-Vaghela/mantrana/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://www.npmjs.com/package/mantrana"><img alt="npm" src="https://img.shields.io/npm/v/mantrana"></a>
+  <a href="https://www.npmjs.com/package/mantrana"><img alt="npm" src="https://img.shields.io/npm/v/mantrana?color=F5A524&labelColor=1B1D4E"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/Raj-Vaghela/mantrana"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/Raj-Vaghela/mantrana/badge"></a>
-  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-blue"></a>
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-F5A524?labelColor=1B1D4E"></a>
+  <img alt="Node 18.17 or newer" src="https://img.shields.io/badge/node-%E2%89%A518.17-F5A524?labelColor=1B1D4E">
+  <img alt="No runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-0-F5A524?labelColor=1B1D4E">
 </p>
 
+<p align="center"><em>Mantrana</em> (मंत्रणा) is Sanskrit and Hindi for deliberation: the closed-door counsel where a decision is thought through before anyone acts.</p>
+
+<br>
+
 mantrana gives your coding agent an **advisor**: a second, usually stronger model that it consults at the moments that decide the outcome. Before it commits to an approach, when an error keeps coming back, and before it says the task is done, the advisor reads the session (every message, tool call and result) and sends back guidance the agent applies before it continues.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/how-it-works-dark.svg">
+  <img src="assets/readme/how-it-works-light.svg" width="100%" alt="While your agent works on a task, it consults the advisor at three moments: before it commits to an approach, when an error keeps coming back, and before it says the task is done. Each time, the session goes to the advisor and guidance comes back. The advisor reads every message, tool call and result, and can be any model your CLIs offer, run through your own login.">
+</picture>
 
 It works the way Claude Code's built-in advisor does, but in **Claude Code, Codex, Antigravity, OpenCode, GitHub Copilot CLI, Cursor, Qwen Code and Gemini CLI**. It runs the advisor through your agent's own CLI and login, so you can pick **any model that CLI offers**, or a model from another CLI you have installed.
 
@@ -137,6 +142,12 @@ mantrana print-config      # MCP JSON for any other MCP client
 
 ## What setup changes
 
+Setup shows the plan and asks first, backs up every file it edits, keeps unrelated entries, and never replaces an entry it didn't write unless you pass `--force`. It raises the agent's tool timeout to 15 minutes where the agent has one. `mantrana uninstall` reverses it.
+
+<details>
+<summary>Files setup edits, by agent</summary>
+<br>
+
 | Agent       | MCP registration                                                   | Skill or command                                              |
 | ----------- | ------------------------------------------------------------------ | ------------------------------------------------------------- |
 | Claude Code | `~/.claude.json` → `mcpServers.mantrana`                           | `~/.claude/skills/advisor`                                    |
@@ -148,7 +159,7 @@ mantrana print-config      # MCP JSON for any other MCP client
 | Qwen Code   | `~/.qwen/settings.json`                                            | `~/.qwen/commands/advisor.toml`, `~/.qwen/skills/advisor`     |
 | Gemini CLI  | `~/.gemini/settings.json`                                          | `~/.gemini/commands/advisor.toml`, `~/.agents/skills/advisor` |
 
-Setup shows the plan and asks first, backs up every file it edits, keeps unrelated entries, and never replaces an entry it didn't write unless you pass `--force`. It raises the agent's tool timeout to 15 minutes where the agent has one. `mantrana uninstall` reverses it.
+</details>
 
 Prefer plugins? The repo is also a Claude Code plugin and a Codex plugin (`.claude-plugin/`, `.codex-plugin/`). Use either the plugin or `mantrana setup` for an agent, not both. In Claude Code:
 
@@ -172,8 +183,13 @@ The idea comes from Claude Code's advisor tool. The multi-agent setup approach (
 
 mantrana is an independent project. It is not affiliated with or endorsed by Anthropic, OpenAI, Google, GitHub, Anysphere, Alibaba or the OpenCode project. Product names are used only to say what mantrana works with.
 
+The README artwork is set in Tiro Devanagari Hindi and Instrument Sans (SIL Open Font License). [scripts/readme-art](scripts/readme-art) rebuilds it.
+
 ## Licence
 
 [MIT](LICENSE)
+
+<br>
+<p align="center"><img src="assets/logo.svg" width="36" height="36" alt=""></p>
 
 <!-- mcp-name: io.github.Raj-Vaghela/mantrana -->
