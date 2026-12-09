@@ -1,6 +1,26 @@
-<p align="center">
-  <img src="assets/readme/hero.svg" width="100%" alt="मंत्रणा, mantrana. Counsel before your agent commits. An advisor for your coding agent, on any model your CLIs offer.">
-</p>
+<!-- Text art made with chafa, FIGlet, Diagon and boxes. scripts/readme-art.mjs rebuilds it. -->
+
+```text
+                                   ██
+                                 ▄████▄
+                                ▐██████▌
+                               ▐██▀  ▀██▌
+                               ▐██    ██▌
+                               ▐██    ██▌
+                                 ▀████▀
+                            ▐██████████████▌
+                             ▀████████████▀
+                                ▀▀▀▀▀▀▀▀
+
+███╗   ███╗ █████╗ ███╗   ██╗████████╗██████╗  █████╗ ███╗   ██╗ █████╗
+████╗ ████║██╔══██╗████╗  ██║╚══██╔══╝██╔══██╗██╔══██╗████╗  ██║██╔══██╗
+██╔████╔██║███████║██╔██╗ ██║   ██║   ██████╔╝███████║██╔██╗ ██║███████║
+██║╚██╔╝██║██╔══██║██║╚██╗██║   ██║   ██╔══██╗██╔══██║██║╚██╗██║██╔══██║
+██║ ╚═╝ ██║██║  ██║██║ ╚████║   ██║   ██║  ██║██║  ██║██║ ╚████║██║  ██║
+╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═╝  ╚═╝
+
+                   counsel before your agent commits
+```
 
 <p align="center">
   <a href="https://github.com/Raj-Vaghela/mantrana/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Raj-Vaghela/mantrana/actions/workflows/ci.yml/badge.svg"></a>
@@ -11,16 +31,7 @@
   <img alt="No runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-0-F5A524?labelColor=1B1D4E">
 </p>
 
-<p align="center"><em>Mantrana</em> (मंत्रणा) is Sanskrit and Hindi for deliberation: the closed-door counsel where a decision is thought through before anyone acts.</p>
-
-<br>
-
 mantrana gives your coding agent an **advisor**: a second, usually stronger model that it consults at the moments that decide the outcome. Before it commits to an approach, when an error keeps coming back, and before it says the task is done, the advisor reads the session (every message, tool call and result) and sends back guidance the agent applies before it continues.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/how-it-works-dark.svg">
-  <img src="assets/readme/how-it-works-light.svg" width="100%" alt="While your agent works on a task, it consults the advisor at three moments: before it commits to an approach, when an error keeps coming back, and before it says the task is done. Each time, the session goes to the advisor and guidance comes back. The advisor reads every message, tool call and result, and can be any model your CLIs offer, run through your own login.">
-</picture>
 
 It works the way Claude Code's built-in advisor does, but in **Claude Code, Codex, Antigravity, OpenCode, GitHub Copilot CLI, Cursor, Qwen Code and Gemini CLI**. It runs the advisor through your agent's own CLI and login, so you can pick **any model that CLI offers**, or a model from another CLI you have installed.
 
@@ -46,6 +57,27 @@ Restart your agent, then pick an advisor model:
 The advisor starts **off**, as Claude Code's does. Once it's on, your agent calls it when it judges a second opinion is worth it, or when you ask: “check this plan with the advisor”.
 
 ## What a call looks like
+
+```text
+ ┌──────────┐                       ┌────────┐                ┌─────────────┐
+ │Your agent│                       │mantrana│                │Advisor model│
+ └────┬─────┘                       └───┬────┘                └──────┬──────┘
+      │                                 │                            │
+      │ advisor("Is this plan sound?")  │                            │
+      │────────────────────────────────>│                            │
+      │                                 │                            │
+      │                                 │question + the whole session│
+      │                                 │───────────────────────────>│
+      │                                 │                            │
+      │                                 │          guidance          │
+      │                                 │<───────────────────────────│
+      │                                 │                            │
+      │Reviewed, Declined or Unavailable│                            │
+      │<────────────────────────────────│                            │
+ ┌────┴─────┐                       ┌───┴────┐                ┌──────┴──────┐
+ │Your agent│                       │mantrana│                │Advisor model│
+ └──────────┘                       └────────┘                └─────────────┘
+```
 
 An illustrative result, as the agent receives it:
 
@@ -183,13 +215,27 @@ The idea comes from Claude Code's advisor tool. The multi-agent setup approach (
 
 mantrana is an independent project. It is not affiliated with or endorsed by Anthropic, OpenAI, Google, GitHub, Anysphere, Alibaba or the OpenCode project. Product names are used only to say what mantrana works with.
 
-The README artwork is set in Tiro Devanagari Hindi and Instrument Sans (SIL Open Font License). [scripts/readme-art](scripts/readme-art) rebuilds it.
+The text art in this README is made with [chafa](https://hpjansson.org/chafa/), [FIGlet](https://github.com/patorjk/figlet.js), [Diagon](https://github.com/ArthurSonzogni/Diagon) and [boxes](https://boxes.thomasjensen.com). [scripts/readme-art.mjs](scripts/readme-art.mjs) rebuilds it.
+
+## The name
+
+```text
+ / ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ \
+|  /~~\                                                         /~~\  |
+|\ \   |            mantraṇā  (Sanskrit and Hindi)             |   / /|
+| \   /|                                                       |\   / |
+|  ~~  |      deliberation: the closed-door counsel where      |  ~~  |
+|      |   a decision is thought through before anyone acts.   |      |
+|      |                                                       |      |
+ \     |~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~|     /
+  \   /                                                         \   /
+   ~~~                                                           ~~~
+```
+
+_Mantrana_ (मंत्रणा) is the counsel a ruler held behind closed doors before acting. mantrana brings that step to your coding agent.
 
 ## Licence
 
 [MIT](LICENSE)
-
-<br>
-<p align="center"><img src="assets/logo.svg" width="36" height="36" alt=""></p>
 
 <!-- mcp-name: io.github.Raj-Vaghela/mantrana -->
