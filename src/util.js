@@ -13,7 +13,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 
 export const IS_WINDOWS = process.platform === "win32";
@@ -28,6 +28,22 @@ export const ensureDir = (dir) => {
   mkdirSync(dir, { recursive: true });
   return dir;
 };
+
+/** Create a folder only this user can read, and tighten it if it already exists. */
+const ensurePrivateDir = (dir) => {
+  ensureDir(dir);
+  if (!IS_WINDOWS) {
+    try {
+      chmodSync(dir, 0o700);
+    } catch {
+      /* not ours to change (e.g. MANTRANA_HOME points at someone else's folder) */
+    }
+  }
+  return dir;
+};
+
+/** mantrana's own folder. It holds the last advice and logs, so it is private. */
+export const ensureStateDir = () => ensurePrivateDir(stateDir());
 
 export const readJson = (path, fallback = undefined) => {
   try {
@@ -273,8 +289,16 @@ export const runProcess = ({
     else child.stdin.end();
   });
 
-/** A private, empty working directory for advisor runs. */
-export const scratchDir = () => ensureDir(join(tmpdir(), "mantrana-run"));
+/**
+ * The working folder for advisor runs and model listing: ~/.mantrana/run.
+ * Agent CLIs load project config (MCP servers, hooks, AGENTS.md, CLAUDE.md)
+ * from their working folder and its parents, so it must not be anywhere other
+ * users can write, such as a shared /tmp.
+ */
+export const scratchDir = () => {
+  ensureStateDir();
+  return ensurePrivateDir(join(stateDir(), "run"));
+};
 
 export const truncateMiddle = (text, max) => {
   const s = String(text ?? "");

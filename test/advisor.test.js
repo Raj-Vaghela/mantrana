@@ -183,7 +183,15 @@ test("codex: /advisor set, then the advisor reviews the real session transcript"
   assert.equal(run.depth, "1");
   assert.doesNotMatch(run.stdin, /environment_context/);
   assert.match(run.stdin, /\[TOOL CALL shell\]/);
-  assert.match(readFileSync(join(sb.home, ".mantrana", "last-advice.md"), "utf8"), /approach is sound/);
+  // The advisor runs in mantrana's private folder, never a shared one such as /tmp.
+  const runDir = join(sb.env.MANTRANA_HOME, "run");
+  assert.equal(run.cwd, runDir);
+  assert.equal(statSync(runDir).mode & 0o777, 0o700);
+  assert.equal(statSync(sb.env.MANTRANA_HOME).mode & 0o777, 0o700);
+  assert.equal(dirname(run.argv[run.argv.indexOf("--output-last-message") + 1]), runDir);
+  const lastAdvice = join(sb.home, ".mantrana", "last-advice.md");
+  assert.match(readFileSync(lastAdvice, "utf8"), /approach is sound/);
+  assert.equal(statSync(lastAdvice).mode & 0o777, 0o600);
   c.close();
 });
 
