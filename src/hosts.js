@@ -61,7 +61,7 @@ export const HOSTS = {
     label: "Other MCP client",
     cli: null,
     transcript: null,
-    invoke: "ask: “set the advisor to …”",
+    invoke: "a request like “set the advisor to opus”",
   },
 };
 

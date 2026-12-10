@@ -115,12 +115,15 @@ test("handshake: instructions, tools, prompts; advisor is off until set", async 
     ["advisor", "advisor_config"],
   );
   assert.match(tools[0].description, /OFF/);
+  assert.match(tools[0].description, /turns it on with \$advisor/, "Codex's own command, not /advisor");
   const prompts = (await c.request("prompts/list")).result.prompts;
   assert.equal(prompts[0].name, "advisor");
   const got = (await c.request("prompts/get", { name: "advisor", arguments: { model: "opus" } })).result;
   assert.match(got.messages[0].content.text, /action=set and model="opus"/);
   const off = await c.call("advisor", { question: "anything?" });
   assert.match(textOf(off), /advisor is off for Codex/i);
+  assert.match(textOf(off), /turn it on with \$advisor/);
+  assert.match(runCli(sb, ["status"]).stdout, /Turn it on with \$advisor/);
   c.close();
 });
 

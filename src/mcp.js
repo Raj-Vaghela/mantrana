@@ -28,7 +28,7 @@ const advisorTool = (hostId) => {
         : "IMPORTANT: this agent's conversation cannot be read automatically, so put a self-contained brief in `context`: the user's goal, what you have done, the current state, and the relevant code, errors and outputs.";
   const description = s.on
     ? `Consult your advisor (${s.display} via ${s.cliLabel}), a second model that reviews your work and returns guidance. Call it before committing to an approach on a non-trivial task, when an error keeps recurring or you are stuck, before declaring a multi-step task complete, and whenever the user asks you to consult the advisor. ${sees} Apply the guidance before continuing; if your own evidence contradicts a specific claim, surface the conflict instead of following it blindly. A call can take a few minutes and uses extra tokens, so skip it for trivial steps.`
-    : "The advisor is currently OFF. Do not call this tool unless the user asks you to consult the advisor; the user turns it on with /advisor.";
+    : `The advisor is currently OFF. Do not call this tool unless the user asks you to consult the advisor; the user turns it on with ${HOSTS[s.host].invoke}.`;
   return {
     name: "advisor",
     title: "Advisor",
@@ -91,7 +91,7 @@ const text = (t, isError = false) => ({ content: [{ type: "text", text: t }], ..
 export const statusText = (hostId) => {
   const s = describeSetting(hostId);
   if (!s.model) {
-    return `Advisor: off for ${s.hostLabel}${s.source === "disabled" ? " (disabled by MANTRANA_DISABLE)" : ""}. Turn it on with /advisor.`;
+    return `Advisor: off for ${s.hostLabel}${s.source === "disabled" ? " (disabled by MANTRANA_DISABLE)" : ""}. Turn it on with ${HOSTS[s.host].invoke}.`;
   }
   const installed = s.cli && findBin(s.cli) ? "" : ` — warning: ${s.cli} is not on PATH`;
   return [
