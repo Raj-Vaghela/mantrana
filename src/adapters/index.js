@@ -67,7 +67,7 @@ const lastJsonObject = (text) => {
 const classify = (text, fallback) => {
   const t = String(text || "").toLowerCase();
   if (
-    /not (logged|signed) in|log ?in required|please (log ?in|sign in|authenticate)|authentication required|unauthori[sz]ed|\b401\b|invalid api key|no api key|auth(entication)? (failed|error|method|type)|credentials|to authenticate|run .{0,20}\/login|isn't signed in/.test(
+    /not (logged|signed) in|log ?in required|please (log ?in|sign in|authenticate)|authentication required|unauthori[sz]ed|\b401\b|invalid api key|api key not valid|api_key_invalid|no api key|auth(entication)? (failed|error|method|type)|credentials|to authenticate|run .{0,20}\/login|isn't signed in/.test(
       t,
     )
   )
@@ -345,6 +345,9 @@ const gemini = {
     const isolate = ["--approval-mode", "plan", "-e", "none", "--allowed-mcp-server-names", "__advisor_none__"];
     return {
       stdin: `${system}\n\n${prompt}`,
+      // Gemini CLI refuses headless runs in a folder the user hasn't trusted. The advisor runs in
+      // mantrana's own private, empty folder, so trust it for this run only (nothing is saved).
+      env: { GEMINI_CLI_TRUST_WORKSPACE: "true" },
       variants: [
         [...base, ...isolate, "-p", ANSWER_NOW],
         [...base, "--approval-mode", "plan", "-p", ANSWER_NOW],
@@ -530,7 +533,7 @@ export const runAdvisorCli = async ({ cli, model, effort, system, prompt, timeou
   if (!bin) return fail("cli_not_found", `${adapter.label} (${adapter.bins.join(" or ")}) was not found on PATH.`);
   const spec = adapter.build({ model, effort, system, prompt, timeoutSec });
   const cwd = scratchDir();
-  const childEnv = { ...env, MANTRANA_DEPTH: String(Number(process.env.MANTRANA_DEPTH || 0) + 1) };
+  const childEnv = { ...env, ...spec.env, MANTRANA_DEPTH: String(Number(process.env.MANTRANA_DEPTH || 0) + 1) };
   let last;
   try {
     for (const args of spec.variants) {

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { home, mtimeMs, readTail, runProcess, truncateMiddle, which } from "../util.js";
+import { home, IS_WINDOWS, mtimeMs, readJson, readTail, runProcess, truncateMiddle, which } from "../util.js";
 
 /**
  * Transcript readers give the advisor what Claude Code's server-side advisor
@@ -350,6 +350,134 @@ const readGeminiLike =
     return { events: flattenGeneric(loadRecords(path)), source: `session ${path.split(/[\\/]/).slice(-1)[0]}`, path };
   };
 
+/* ------------------------------------------------------------- Gemini CLI */
+// Gemini CLI keeps each project's chats in ~/.gemini/tmp/<id>/chats/session-*.jsonl, where
+// ~/.gemini/projects.json maps the project folder to its id. Older releases used a sha256 of the
+// folder as the id and wrote one JSON file per session; both are read.
+
+const GEMINI_BOILERPLATE = /^\s*<(session_context|hook_context)>/;
+
+const geminiText = (content) => {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return asText(content);
+  return content
+    .filter((p) => typeof p?.text === "string" && !p.thought)
+    .map((p) => p.text)
+    .join("\n");
+};
+
+const geminiToolResult = (call) => {
+  const parts = Array.isArray(call.result) ? call.result : call.result == null ? [] : [call.result];
+  const texts = parts.map((p) => asText(p?.functionResponse ? p.functionResponse.response : p)).filter(Boolean);
+  if (texts.length) return texts.join("\n");
+  return typeof call.resultDisplay === "string" ? call.resultDisplay : "";
+};
+
+/**
+ * Replay a Gemini CLI session log the way Gemini loads it: message records keyed by id,
+ * `$patch` edits (content, tool results, removals, reordering) and `$rewindTo`, which drops
+ * the named message and everything after it. `$set` and the header carry no messages.
+ */
+export const parseGeminiRecords = (records) => {
+  const messages = new Map();
+  const patch = (p) => {
+    const m = messages.get(p.id);
+    if (!m) return;
+    if (p.content !== undefined) m.content = p.content;
+    if (Array.isArray(p.toolCalls) && Array.isArray(m.toolCalls)) {
+      for (const tp of p.toolCalls) {
+        const call = m.toolCalls.find((c) => c.id === tp?.id);
+        if (call && "result" in tp) call.result = tp.result;
+      }
+    }
+  };
+  records.forEach((r, i) => {
+    if (!r || typeof r !== "object") return;
+    if (typeof r.$rewindTo === "string") {
+      const ids = [...messages.keys()];
+      const at = ids.indexOf(r.$rewindTo);
+      for (const id of at >= 0 ? ids.slice(at) : ids) messages.delete(id);
+      return;
+    }
+    if (r.$patch && typeof r.$patch === "object") {
+      const p = r.$patch;
+      if (typeof p.id === "string") patch(p);
+      for (const u of Array.isArray(p.updates) ? p.updates : []) if (typeof u?.id === "string") patch(u);
+      for (const id of Array.isArray(p.removeIds) ? p.removeIds : []) messages.delete(id);
+      if (Array.isArray(p.orderIds)) {
+        const ordered = p.orderIds.filter((id) => messages.has(id));
+        const entries = [...messages].filter(([id]) => !ordered.includes(id));
+        for (const id of ordered) entries.push([id, messages.get(id)]);
+        messages.clear();
+        for (const [id, m] of entries) messages.set(id, m);
+      }
+      return;
+    }
+    if ("$set" in r || typeof r.type !== "string") return;
+    const id = typeof r.id === "string" ? r.id : `#${i}`;
+    messages.set(id, { ...r, toolCalls: Array.isArray(r.toolCalls) ? r.toolCalls.map((c) => ({ ...c })) : undefined });
+  });
+
+  const events = [];
+  for (const m of messages.values()) {
+    const text = geminiText(m.content);
+    if (m.type === "user") {
+      if (text.trim() && !GEMINI_BOILERPLATE.test(text)) events.push({ role: "user", text });
+    } else if (m.type === "gemini") {
+      if (text.trim()) events.push({ role: "assistant", text });
+      for (const call of m.toolCalls ?? []) {
+        events.push({ role: "tool_call", name: call.name, text: JSON.stringify(call.args ?? {}) });
+        const result = geminiToolResult(call);
+        if (result)
+          events.push({ role: "tool_result", name: call.status === "error" ? "error" : undefined, text: result });
+      }
+    }
+  }
+  return events;
+};
+
+const samePath = (a, b) =>
+  IS_WINDOWS ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
+
+/** The folder where Gemini CLI keeps this project's chats, or null if it has none. */
+export const geminiProjectDir = (root, cwd) => {
+  const tmp = join(root, "tmp");
+  const registry = readJson(join(root, "projects.json"), {})?.projects ?? {};
+  for (const [path, id] of Object.entries(registry)) {
+    if (typeof id === "string" && samePath(path, cwd)) return join(tmp, id);
+  }
+  // Each project folder also names its owner in a .project_root marker.
+  let names = [];
+  try {
+    names = readdirSync(tmp);
+  } catch {
+    names = [];
+  }
+  for (const name of names) {
+    try {
+      if (samePath(readFileSync(join(tmp, name, ".project_root"), "utf8").trim(), cwd)) return join(tmp, name);
+    } catch {
+      /* not a project folder */
+    }
+  }
+  const legacy = join(tmp, createHash("sha256").update(resolve(cwd)).digest("hex"));
+  return existsSync(legacy) ? legacy : null;
+};
+
+/** Only this project's chats: another project's session is never sent to the advisor. */
+const readGemini = ({ cwd, question, env }) => {
+  const dir = geminiProjectDir(join(env.GEMINI_CLI_HOME || home(), ".gemini"), cwd);
+  if (!dir) return null;
+  const candidates = listFiles(join(dir, "chats"), (n) => /^session-.*\.jsonl?$/.test(n));
+  const path = pickSession(candidates, { question });
+  if (!path) return null;
+  return {
+    events: parseGeminiRecords(loadRecords(path)),
+    source: `Gemini CLI session ${path.split(/[\\/]/).pop()}`,
+    path,
+  };
+};
+
 const readCopilot = ({ question, env }) => {
   const root = join(env.COPILOT_HOME || join(home(), ".copilot"), "session-state");
   if (!existsSync(root)) return null;
@@ -405,7 +533,7 @@ const READERS = {
   claude: readClaude,
   codex: readCodex,
   opencode: readOpencode,
-  gemini: readGeminiLike(".gemini"),
+  gemini: readGemini,
   qwen: readGeminiLike(".qwen"),
   copilot: readCopilot,
 };
