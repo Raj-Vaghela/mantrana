@@ -30,8 +30,18 @@ export const launcher = (mode) => {
 const serverEnv = (hostId) => {
   const env = { MANTRANA_HOST: hostId };
   // Remember where this shell finds the coding CLIs: editors started from a
-  // dock or launcher pass MCP servers a much shorter PATH.
-  const dirs = [...new Set((process.env.PATH || "").split(delimiter).filter(Boolean))];
+  // dock or launcher pass MCP servers a much shorter PATH. Skip the folders npx
+  // and npm add for this one run: npx's cache, node-gyp, and node_modules/.bin
+  // of the current folder and its parents (a project's own binaries).
+  const transient = /[\\/](_npx|node_modules[\\/]\.bin|node-gyp-bin)([\\/]|$)/;
+  const dirs = [
+    ...new Set(
+      (process.env.PATH || "")
+        .split(delimiter)
+        .filter(Boolean)
+        .filter((d) => !transient.test(d)),
+    ),
+  ];
   if (dirs.length) env.MANTRANA_EXTRA_PATH = dirs.join(delimiter);
   return env;
 };
