@@ -2,14 +2,46 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = join(ROOT, "cli", "mantrana.js");
 const FAKE = join(ROOT, "test", "fixtures", "fakecli.mjs");
 const CLIS = ["claude", "codex", "opencode", "agy", "gemini", "qwen", "copilot", "cursor-agent"];
+
+const IS_WIN = process.platform === "win32";
+const WIN_SYSTEM32 = join(process.env.SystemRoot || "C:\\Windows", "System32");
+// Windows programs, Node included, need these even in a minimal environment.
+const WIN_ENV = Object.fromEntries(
+  ["SystemRoot", "SYSTEMROOT", "windir", "TEMP", "TMP", "PATHEXT", "ComSpec"]
+    .filter((k) => process.env[k])
+    .map((k) => [k, process.env[k]]),
+);
+
+/** The .cmd shim npm (cmd-shim 5+) writes for a Node script. */
+const npmCmdShim = (script) =>
+  [
+    "@ECHO off",
+    "GOTO start",
+    ":find_dp0",
+    "SET dp0=%~dp0",
+    "EXIT /b",
+    ":start",
+    "SETLOCAL",
+    "CALL :find_dp0",
+    "",
+    'IF EXIST "%dp0%\\node.exe" (',
+    '  SET "_prog=%dp0%\\node.exe"',
+    ") ELSE (",
+    '  SET "_prog=node"',
+    "  SET PATHEXT=%PATHEXT:;.JS;=;%",
+    ")",
+    "",
+    `endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\${script}" %*`,
+    "",
+  ].join("\r\n");
 
 const sandbox = (extraEnv = {}) => {
   const home = mkdtempSync(join(tmpdir(), "aa-test-"));
@@ -18,7 +50,8 @@ const sandbox = (extraEnv = {}) => {
   mkdirSync(bin, { recursive: true });
   mkdirSync(work, { recursive: true });
   const env = {
-    PATH: [bin, dirname(process.execPath), "/usr/bin", "/bin"].join(":"),
+    PATH: [bin, dirname(process.execPath), "/usr/bin", "/bin", ...(IS_WIN ? [WIN_SYSTEM32] : [])].join(delimiter),
+    ...(IS_WIN ? WIN_ENV : {}),
     HOME: home,
     MANTRANA_TEST_HOME: home,
     MANTRANA_HOME: join(home, ".mantrana"),
@@ -26,9 +59,22 @@ const sandbox = (extraEnv = {}) => {
     XDG_CONFIG_HOME: join(home, ".config"),
   };
   for (const name of CLIS) {
-    const path = join(bin, name);
-    writeFileSync(path, `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" ${name.replace("-agent", "")} "$@"\n`);
-    chmodSync(path, 0o755);
+    const id = name.replace("-agent", "");
+    let path = join(bin, name);
+    if (IS_WIN) {
+      // The way npm installs a CLI on Windows: a .cmd shim that runs a Node script.
+      const script = join(bin, "node_modules", `fake-${id}`, "cli.mjs");
+      mkdirSync(dirname(script), { recursive: true });
+      writeFileSync(
+        script,
+        `process.argv.splice(2, 0, ${JSON.stringify(id)});\nawait import(${JSON.stringify(pathToFileURL(FAKE).href)});\n`,
+      );
+      path = `${path}.cmd`;
+      writeFileSync(path, npmCmdShim(`node_modules\\fake-${id}\\cli.mjs`));
+    } else {
+      writeFileSync(path, `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" ${id} "$@"\n`);
+      chmodSync(path, 0o755);
+    }
     env[`MANTRANA_CLI_${name.toUpperCase().replace(/-/g, "_")}`] = path;
   }
   return { home, bin, work, env: { ...env, ...extraEnv } };
@@ -50,9 +96,6 @@ const runCli = (sb, args, env = {}) =>
     encoding: "utf8",
     timeout: 60_000,
   });
-
-// The stand-in CLIs are POSIX shell scripts; Windows runs the installer tests only.
-const posixOnly = process.platform === "win32" ? { skip: "stand-in CLIs are POSIX shell scripts" } : {};
 
 const children = [];
 after(() => {
@@ -124,7 +167,7 @@ test("handshake: instructions, tools, prompts; advisor is off until set", async 
   c.close();
 });
 
-test("codex: /advisor set, then the advisor reviews the real session transcript", posixOnly, async () => {
+test("codex: /advisor set, then the advisor reviews the real session transcript", async () => {
   const sb = sandbox({ MANTRANA_HOST: "codex" });
   const question = "Should I refactor the session store before adding caching?";
   const day = join(sb.home, ".codex", "sessions", "2026", "12", "09");
@@ -187,7 +230,7 @@ test("codex: /advisor set, then the advisor reviews the real session transcript"
   c.close();
 });
 
-test("claude: session from CLAUDE_CODE_SESSION_ID, flag fallback, per-session MANTRANA_MODEL", posixOnly, () => {
+test("claude: session from CLAUDE_CODE_SESSION_ID, flag fallback, per-session MANTRANA_MODEL", () => {
   const sb = sandbox();
   const slug = resolve(sb.work).replace(/[^a-zA-Z0-9]/g, "-");
   const dir = join(sb.home, ".claude", "projects", slug);
@@ -227,7 +270,7 @@ test("claude: session from CLAUDE_CODE_SESSION_ID, flag fallback, per-session MA
   assert.doesNotMatch(calls[1].stdin, /SIDECHAIN_SHOULD_NOT_APPEAR/);
 });
 
-test("antigravity: prompt as argument, brief-only context, cross-CLI spec", posixOnly, async () => {
+test("antigravity: prompt as argument, brief-only context, cross-CLI spec", async () => {
   const sb = sandbox({ MANTRANA_HOST: "antigravity" });
   const c = mcpClient(sb);
   await c.init();
@@ -256,7 +299,7 @@ test("antigravity: prompt as argument, brief-only context, cross-CLI spec", posi
   c.close();
 });
 
-test("opencode: transcript via `opencode export`, reasoning excluded", posixOnly, async () => {
+test("opencode: transcript via `opencode export`, reasoning excluded", async () => {
   const sb = sandbox({ MANTRANA_HOST: "opencode" });
   const c = mcpClient(sb);
   await c.init();
@@ -270,7 +313,7 @@ test("opencode: transcript via `opencode export`, reasoning excluded", posixOnly
   c.close();
 });
 
-test("statuses: declined, timeout, auth error; nested runs expose no tools", posixOnly, async () => {
+test("statuses: declined, timeout, auth error; nested runs expose no tools", async () => {
   const sb = sandbox({ MANTRANA_HOST: "gemini-cli" });
   runCli(sb, ["set", "gemini-3.5-pro", "--host", "gemini-cli"]);
   const declined = runCli(sb, ["ask", "q", "--host", "gemini-cli"], { FAKE_MODE: "decline" });

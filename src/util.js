@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, dirname, join, win32 } from "node:path";
 
 export const IS_WINDOWS = process.platform === "win32";
 
@@ -127,6 +127,7 @@ export const which = (bin) => {
     join(home(), ".npm-global", "bin"),
     join(home(), ".opencode", "bin"),
     join(home(), ".bun", "bin"),
+    ...(IS_WINDOWS && process.env.APPDATA ? [join(process.env.APPDATA, "npm")] : []),
     "/opt/homebrew/bin",
     "/usr/local/bin",
   ];
@@ -152,7 +153,55 @@ export const stripAnsi = (s) =>
     "",
   );
 
-/** Quote one argument for cmd.exe (used only for .cmd/.bat shims on Windows). */
+/**
+ * npm installs each CLI on Windows as a .cmd shim. Running one goes through cmd.exe, which ends
+ * an argument at its first newline and parses quotes and & | < > a second time inside the shim.
+ * So read the shim and run what it runs: `node <script>` or the CLI's own .exe. Handles the shim
+ * formats npm has written (cmd-shim 2 to 7). Returns { node, cmd, args } (node: true means the
+ * shim runs its script with Node), or null for any other .cmd file.
+ */
+export const parseCmdShim = (text, shimPath) => {
+  const src = String(text);
+  const line = src
+    .split(/\r?\n/)
+    .reverse()
+    .find((l) => /%\*\s*$/.test(l));
+  if (!line) return null;
+  const dir = win32.dirname(shimPath);
+  const own = /^(%~dp0|%dp0%)\\?/i;
+  const expand = (t) => (own.test(t) ? win32.normalize(`${dir}\\${t.replace(own, "")}`) : t);
+  // cmd-shim 5+ writes `endLocal & … & "%_prog%" …`: the command is what follows the last `&`.
+  const command = line
+    .slice(line.lastIndexOf("&") + 1)
+    .replace(/%\*\s*$/, "")
+    .trim();
+  const [prog, ...rest] = [...command.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+  const args = rest.map(expand);
+  if (!prog || args.some((a) => a.includes("%"))) return null;
+  const runsNode =
+    (prog === "%_prog%" && /SET "_prog=node"/i.test(src)) ||
+    /^node(\.exe)?$/i.test(prog) ||
+    (own.test(prog) && /^node\.exe$/i.test(prog.replace(own, "")));
+  if (runsNode) return { node: true, cmd: win32.join(dir, "node.exe"), args };
+  if (own.test(prog) && /\.exe$/i.test(prog)) return { node: false, cmd: expand(prog), args };
+  return null;
+};
+
+const resolveCmdShim = (path) => {
+  let shim;
+  try {
+    shim = parseCmdShim(readFileSync(path, "utf8"), path);
+  } catch {
+    return null;
+  }
+  if (!shim) return null;
+  if (!shim.node) return existsSync(shim.cmd) ? { cmd: shim.cmd, args: shim.args } : null;
+  // Same order as the shim: node.exe next to it, then node on PATH, then the Node running mantrana.
+  const node = existsSync(shim.cmd) ? shim.cmd : (which("node") ?? process.execPath);
+  return { cmd: node, args: shim.args };
+};
+
+/** Quote one argument for cmd.exe (for .cmd/.bat files that aren't npm shims). */
 const quoteForCmd = (arg) => {
   const s = String(arg);
   if (s === "") return '""';
@@ -180,9 +229,15 @@ export const runProcess = ({
     let finalArgs = args;
     let shell = false;
     if (IS_WINDOWS && /\.(cmd|bat)$/i.test(cmd)) {
-      shell = true;
-      command = quoteForCmd(cmd);
-      finalArgs = args.map(quoteForCmd);
+      const shim = resolveCmdShim(cmd);
+      if (shim) {
+        command = shim.cmd;
+        finalArgs = [...shim.args, ...args];
+      } else {
+        shell = true;
+        command = quoteForCmd(cmd);
+        finalArgs = args.map(quoteForCmd);
+      }
     }
     let child;
     const started = Date.now();
@@ -204,6 +259,13 @@ export const runProcess = ({
     let aborted = false;
     let settled = false;
     const kill = () => {
+      // On Windows, killing a process leaves its children running (a CLI's Node wrapper, or
+      // cmd.exe's child), so end the whole tree.
+      if (IS_WINDOWS && child.pid) {
+        const tk = spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+        tk.on("error", () => child.kill());
+        return;
+      }
       try {
         child.kill("SIGTERM");
         setTimeout(() => {

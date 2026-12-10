@@ -6,7 +6,7 @@ import { detectHost, normalizeHost } from "../src/hosts.js";
 import { codexBlock, stripCodexBlock } from "../src/install/index.js";
 import { buildAdvisorPrompt } from "../src/prompt.js";
 import { flattenGeneric, parseClaudeRecords, parseCodexRecords, renderTranscript } from "../src/transcripts/index.js";
-import { parseJsonc, truncateMiddle } from "../src/util.js";
+import { parseCmdShim, parseJsonc, truncateMiddle } from "../src/util.js";
 
 test("parseModelSpec: bare models use the agent's CLI; a known CLI prefix switches CLI", () => {
   assert.deepEqual(parseModelSpec("opus", "claude", ADAPTER_IDS), { cli: "claude", model: "opus", explicitCli: false });
@@ -195,4 +195,45 @@ test("util: JSONC with comments and trailing commas; middle truncation", () => {
   assert.deepEqual(parseJsonc('{\n // c\n "a": "http://x", /* b */ "b": [1,2,],\n}'), { a: "http://x", b: [1, 2] });
   const t = truncateMiddle("a".repeat(100), 40);
   assert.match(t, /60 characters omitted/);
+});
+
+test("parseCmdShim: runs npm's Windows shims directly, and refuses anything else", () => {
+  const head =
+    "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n";
+  const nodeShim = (prog, line) =>
+    `${head}\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=${prog}"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & ${line}\r\n`;
+  const shim = "C:\\Users\\me\\AppData\\Roaming\\npm\\codex.cmd";
+  const dir = "C:\\Users\\me\\AppData\\Roaming\\npm";
+
+  // cmd-shim 5+: a Node script, with flags from the script's shebang.
+  assert.deepEqual(
+    parseCmdShim(nodeShim("node", '"%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*'), shim),
+    {
+      node: true,
+      cmd: `${dir}\\node.exe`,
+      args: [`${dir}\\node_modules\\@openai\\codex\\bin\\codex.js`],
+    },
+  );
+  assert.deepEqual(
+    parseCmdShim(nodeShim("node", '"%_prog%" --no-warnings "%dp0%\\node_modules\\x\\cli.js" %*'), shim).args,
+    ["--no-warnings", `${dir}\\node_modules\\x\\cli.js`],
+  );
+  // A native binary.
+  assert.deepEqual(
+    parseCmdShim(`${head}"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*\r\n`, shim),
+    { node: false, cmd: `${dir}\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe`, args: [] },
+  );
+  // cmd-shim 2-4: the last line that ends in %* is the PATH node branch.
+  const old =
+    '@IF EXIST "%~dp0\\node.exe" (\r\n  "%~dp0\\node.exe"  "%~dp0\\node_modules\\opencode-ai\\bin\\opencode" %*\r\n) ELSE (\r\n  @SETLOCAL\r\n  @SET PATHEXT=%PATHEXT:;.JS;=;%\r\n  node  "%~dp0\\node_modules\\opencode-ai\\bin\\opencode" %*\r\n)\r\n';
+  assert.deepEqual(parseCmdShim(old, shim), {
+    node: true,
+    cmd: `${dir}\\node.exe`,
+    args: [`${dir}\\node_modules\\opencode-ai\\bin\\opencode`],
+  });
+  // Shell scripts, other interpreters and unknown variables go through cmd.exe as before.
+  assert.equal(parseCmdShim(nodeShim("/bin/sh", '"%_prog%"  "%dp0%\\node_modules\\x\\run.sh" %*'), shim), null);
+  assert.equal(parseCmdShim('@echo off\r\npython "%~dp0\\tool.py" %*\r\n', shim), null);
+  assert.equal(parseCmdShim('@echo off\r\n"%TOOLS%\\tool.exe" %*\r\n', shim), null);
+  assert.equal(parseCmdShim("@echo off\r\necho hi\r\n", shim), null);
 });
