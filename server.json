@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Raj-Vaghela/mantrana",
   "title": "mantrana",
-  "description": "A second model reviews your coding agent's work at key moments. Works with Claude Code, Codex, Antigravity, OpenCode and more.",
+  "description": "A second model reviews your coding agent's work at key moments, using any model its CLI offers.",
   "repository": { "url": "https://github.com/Raj-Vaghela/mantrana", "source": "github" },
   "version": "0.1.0",
   "packages": [

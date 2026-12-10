@@ -2,7 +2,8 @@ name: Release
 
 # release-please keeps a release PR open with the next version and changelog.
 # Merging that PR tags the release; this workflow then stages it on npm.
-# Approve the staged version on npmjs.com (2FA), then run "Publish to MCP Registry".
+# Approve the staged version (`npm stage approve`, 2FA), then run "Publish to MCP Registry".
+# Steps and one-time setup: docs/releasing.md.
 on:
   push:
     branches: [main]
@@ -22,7 +23,7 @@ jobs:
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - id: release
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@v5
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json

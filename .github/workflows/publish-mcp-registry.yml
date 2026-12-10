@@ -26,5 +26,6 @@ jobs:
             if (s.version !== p.version || s.packages[0].version !== p.version) throw new Error("server.json version differs from package.json");
             if (s.name !== p.mcpName) throw new Error("server.json name differs from package.json mcpName");
           '
+      - run: ./mcp-publisher validate
       - run: ./mcp-publisher login github-oidc
       - run: ./mcp-publisher publish

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ADAPTER_IDS, parseCopilotConfigModels, parseModelLines } from "../src/adapters/index.js";
 import { parseModelSpec } from "../src/config.js";
@@ -195,4 +196,21 @@ test("util: JSONC with comments and trailing commas; middle truncation", () => {
   assert.deepEqual(parseJsonc('{\n // c\n "a": "http://x", /* b */ "b": [1,2,],\n}'), { a: "http://x", b: [1, 2] });
   const t = truncateMiddle("a".repeat(100), 40);
   assert.match(t, /60 characters omitted/);
+});
+
+test("release manifests agree with package.json and the MCP Registry's limits", () => {
+  const read = (path) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
+  const pkg = read("package.json");
+  const server = read("server.json");
+  assert.equal(server.name, pkg.mcpName);
+  assert.equal(server.version, pkg.version);
+  assert.equal(server.packages[0].identifier, pkg.name);
+  assert.equal(server.packages[0].version, pkg.version);
+  assert.ok(server.description.length <= 100, "the registry rejects descriptions over 100 characters");
+  assert.equal(read(".claude-plugin/plugin.json").version, pkg.version);
+  assert.equal(read(".claude-plugin/marketplace.json").plugins[0].version, pkg.version);
+  assert.equal(read(".codex-plugin/plugin.json").version, pkg.version);
+  // Plugins get the same 15-minute tool timeout that setup writes.
+  assert.equal(read(".claude-plugin/plugin.json").mcpServers.mantrana.timeout, 900_000);
+  assert.equal(read(".codex-plugin/mcp.json").mcpServers.mantrana.tool_timeout_sec, 900);
 });
