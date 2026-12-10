@@ -22,6 +22,7 @@ node cli/mantrana.js help
 
 - Node.js 18.17 or newer. No runtime dependencies: please don't add any without discussing it first.
 - `npm test` runs unit tests plus integration tests that drive the real MCP server against stand-in CLIs (`test/fixtures/fakecli.mjs`). They need no network or login.
+- `npm run test:pack` packs the package and runs the tarball through `npx` (setup, status, doctor, MCP, uninstall) in a throwaway home. CI runs it on every OS.
 - `npm run format` applies the house style (Biome).
 - To try a change in a real agent, run `npm install -g .` from your checkout, then `mantrana setup --host <agent>`, and restart the agent.
 

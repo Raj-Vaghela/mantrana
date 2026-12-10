@@ -26,6 +26,22 @@ jobs:
       - run: npm run lint
       - run: npm pack --dry-run
 
+  package:
+    name: package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'windows-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      # Packs the package and runs the tarball through npx: setup, status, doctor, MCP, uninstall.
+      - run: npm run test:pack
+
   test:
     name: test (${{ matrix.os }}, node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
