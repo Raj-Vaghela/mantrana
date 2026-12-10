@@ -39,8 +39,11 @@ const needlesFor = (question) => {
   return [slice, JSON.stringify(slice).slice(1, -1)];
 };
 
-/** Most recent candidate that contains the question; else the preferred one; else newest. */
-const pickSession = (candidates, { question, preferred } = {}) => {
+/**
+ * Most recent candidate that contains the question; else the preferred one; else the newest,
+ * unless `newest` is false (the candidates may belong to other projects).
+ */
+const pickSession = (candidates, { question, preferred, newest = true } = {}) => {
   const now = Date.now();
   const recent = candidates
     .map((path) => ({ path, mtime: mtimeMs(path) }))
@@ -54,7 +57,7 @@ const pickSession = (candidates, { question, preferred } = {}) => {
     }
   }
   if (preferred && existsSync(preferred)) return preferred;
-  return recent[0]?.path ?? null;
+  return newest ? (recent[0]?.path ?? null) : null;
 };
 
 const asText = (value, depth = 0) => {
@@ -251,7 +254,11 @@ const readCodex = ({ cwd, question, env }) => {
       return false;
     }
   });
-  const path = pickSession(here.length ? here : recent, { question, preferred });
+  // No session in this folder: take another folder's session only if it holds this very question
+  // (or is the thread Codex named), never just the newest one, which belongs to another project.
+  const path = here.length
+    ? pickSession(here, { question, preferred })
+    : pickSession(recent, { question, preferred, newest: false });
   if (!path) return null;
   return {
     events: parseCodexRecords(readJsonl(path)),
@@ -387,7 +394,8 @@ const readOpencode = async ({ cwd, env }) => {
     const updated = (s) => s?.time?.updated ?? s?.updated ?? s?.time ?? 0;
     sessions.sort((a, b) => updated(b) - updated(a));
     const here = sessions.filter((s) => !s.directory || resolve(s.directory) === resolve(cwd));
-    sessionId = (here[0] ?? sessions[0])?.id;
+    // Only this folder's sessions: the newest one elsewhere belongs to another project.
+    sessionId = here[0]?.id;
   }
   if (!sessionId) return null;
   const exp = await runProcess({ cmd: bin, args: ["export", sessionId], cwd, env: cleanEnv, timeoutMs: 30_000 });

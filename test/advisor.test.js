@@ -268,6 +268,14 @@ test("opencode: transcript via `opencode export`, reasoning excluded", posixOnly
   assert.doesNotMatch(run.stdin, /secret thoughts/);
   assert.ok(run.argv.includes("plan"));
   c.close();
+
+  // The only session belongs to another folder: the advisor works without it.
+  const other = mcpClient(sb, { FAKE_OPENCODE_DIR: join(sb.home, "another-project") });
+  await other.init();
+  const r2 = textOf(await other.call("advisor", { question: "Why are tests failing?", context: "brief" }));
+  assert.match(r2, /reviewed your brief/);
+  assert.doesNotMatch(r2, /ses_abc/);
+  other.close();
 });
 
 test("statuses: declined, timeout, auth error; nested runs expose no tools", posixOnly, async () => {
