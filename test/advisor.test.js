@@ -256,6 +256,23 @@ test("antigravity: prompt as argument, brief-only context, cross-CLI spec", posi
   c.close();
 });
 
+test("arg-mode CLIs: a big non-ASCII brief is trimmed to fit one argument", posixOnly, async () => {
+  const sb = sandbox({ MANTRANA_HOST: "antigravity" });
+  runCli(sb, ["set", "gemini-4-pro-high", "--host", "antigravity"]);
+  // 70k characters is under a 100k-character budget, but 140 KB: more than Linux allows in one argument.
+  const context = `BRIEF_START ${"é".repeat(70_000)} BRIEF_END`;
+  const c = mcpClient(sb);
+  await c.init();
+  const r = textOf(await c.call("advisor", { question: "Is this done?", context, phase: "completion" }));
+  assert.match(r, /reviewed your brief/);
+  const prompt = fakeLog(sb).find((l) => l.name === "agy" && l.argv[0] === "-p").argv[1];
+  assert.ok(Buffer.byteLength(prompt) <= 120_000, `prompt is ${Buffer.byteLength(prompt)} bytes`);
+  assert.match(prompt, /BRIEF_START/);
+  assert.match(prompt, /BRIEF_END/);
+  assert.match(prompt, /characters omitted/);
+  c.close();
+});
+
 test("opencode: transcript via `opencode export`, reasoning excluded", posixOnly, async () => {
   const sb = sandbox({ MANTRANA_HOST: "opencode" });
   const c = mcpClient(sb);
