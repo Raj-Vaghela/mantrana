@@ -17,8 +17,8 @@ import { modelsText, runMcpServer, setModel, statusText } from "./mcp.js";
 import { VERSION } from "./version.js";
 
 const HELP = `mantrana ${VERSION}
-Claude Code's advisor, for any coding agent: a second model your agent consults
-before committing to an approach, when stuck, and before calling a task done.
+An advisor for your coding agent: a second model it consults before committing
+to an approach, when stuck, and before calling a task done.
 
 Setup
   mantrana setup                 pick agents interactively and register the advisor

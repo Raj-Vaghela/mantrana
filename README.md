@@ -23,7 +23,7 @@ It works the way Claude Code's built-in advisor does, but in **Claude Code, Code
 
 ## Quick start
 
-You need Node.js 18.17 or newer and at least one supported agent.
+You need Node.js 18.17 or newer and at least one supported agent, on macOS, Linux or Windows (Windows is the least tested).
 
 ```bash
 npx mantrana setup        # pick your agents; nothing is written until you confirm
@@ -37,6 +37,8 @@ Restart your agent, then pick an advisor model:
 /advisor codex:gpt-6.2-sol → use a model from another installed CLI
 /advisor off              → turn it off
 ```
+
+In Codex, type `$advisor` instead. In Claude Code, the built-in `/advisor` takes precedence where your plan has it, so use `/mcp__mantrana__advisor`.
 
 The advisor starts **off**, as Claude Code's does. Once it's on, your agent calls it when it judges a second opinion is worth it, or when you ask: “check this plan with the advisor”.
 
@@ -70,9 +72,9 @@ The agent applies the guidance, and it says so when its own evidence disagrees w
 | Qwen Code                          | `/advisor`              | `qwen`            | The session (best effort) |
 | Gemini CLI (API key or Enterprise) | `/advisor`              | `gemini -p`       | The session (best effort) |
 
-Where the session can't be read, the agent writes the advisor a self-contained brief instead: the goal, what it tried, the current state, and the relevant code and errors. “Best effort” means mantrana reads those session files with a general-purpose parser and falls back to the brief if it finds nothing.
+Where the session can't be read, the agent writes the advisor a self-contained brief instead: the goal, what it tried, the current state, and the relevant code and errors. “Best effort” means the CLI changes its session files often, so the agent also writes a short brief in case mantrana can't read the session.
 
-In Claude Code, the built-in `/advisor` takes precedence where your plan has it. Use `/mcp__mantrana__advisor`, or just ask “set the advisor to opus”.
+You can always skip the command and ask: “set the advisor to opus”.
 
 ## Picking a model
 
@@ -87,6 +89,7 @@ In Claude Code, the built-in `/advisor` takes precedence where your plan has it.
 | Copilot CLI | `copilot help config`                                                                                  |
 | Cursor      | `cursor-agent models`                                                                                  |
 | Gemini CLI  | `gemini models`                                                                                        |
+| Qwen Code   | The models in `~/.qwen/settings.json` (Qwen has no list command)                                       |
 
 Any ID the CLI accepts works, even if it isn't listed. Add an effort level with `/advisor gpt-6.2-sol high` or `mantrana set gpt-6.2-sol --effort high --host codex`. Prefix a model with another CLI's name (`claude:`, `codex:`, `opencode:`, `agy:`, `copilot:`, `cursor-agent:`, `qwen:`, `gemini:`) to run the advisor there.
 
