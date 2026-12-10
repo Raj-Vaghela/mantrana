@@ -5,7 +5,13 @@ import { parseModelSpec } from "../src/config.js";
 import { detectHost, normalizeHost } from "../src/hosts.js";
 import { codexBlock, stripCodexBlock } from "../src/install/index.js";
 import { buildAdvisorPrompt } from "../src/prompt.js";
-import { flattenGeneric, parseClaudeRecords, parseCodexRecords, renderTranscript } from "../src/transcripts/index.js";
+import {
+  flattenGeneric,
+  parseClaudeRecords,
+  parseCodexRecords,
+  parseQwenRecords,
+  renderTranscript,
+} from "../src/transcripts/index.js";
 import { parseJsonc, truncateMiddle } from "../src/util.js";
 
 test("parseModelSpec: bare models use the agent's CLI; a known CLI prefix switches CLI", () => {
@@ -195,4 +201,66 @@ test("util: JSONC with comments and trailing commas; middle truncation", () => {
   assert.deepEqual(parseJsonc('{\n // c\n "a": "http://x", /* b */ "b": [1,2,],\n}'), { a: "http://x", b: [1, 2] });
   const t = truncateMiddle("a".repeat(100), 40);
   assert.match(t, /60 characters omitted/);
+});
+
+test("parseQwenRecords: follows the active branch, applies compression and /clear, skips thoughts", () => {
+  const rec = (uuid, parentUuid, type, extra) => ({ uuid, parentUuid, sessionId: "s", cwd: "/p", type, ...extra });
+  const user = (text) => ({ message: { role: "user", parts: [{ text }] } });
+  const events = parseQwenRecords([
+    rec("1", null, "user", user("OLD before clear")),
+    rec("2", "1", "system", { subtype: "session_clear" }),
+    rec("3", "2", "user", user("Fix the login bug")),
+    rec("4", "3", "system", {
+      subtype: "permission_context_snapshot",
+      message: { role: "user", parts: [{ text: "<system-reminder>plan mode</system-reminder>" }] },
+    }),
+    rec("5", "4", "assistant", {
+      message: {
+        role: "model",
+        parts: [
+          { text: "private", thought: true },
+          { text: "Running tests" },
+          { functionCall: { id: "c1", name: "run_shell_command", args: { command: "npm test" } } },
+        ],
+      },
+    }),
+    rec("6", "5", "tool_result", {
+      message: {
+        role: "user",
+        parts: [{ functionResponse: { id: "c1", name: "run_shell_command", response: { output: "3 failing" } } }],
+      },
+    }),
+    rec("7", "6", "user", user("ABANDONED branch")),
+    rec("8", "6", "user", user("Now fix it")),
+  ]);
+  assert.deepEqual(events, [
+    { role: "user", text: "Fix the login bug" },
+    { role: "assistant", text: "Running tests" },
+    { role: "tool_call", name: "run_shell_command", text: '{"command":"npm test"}' },
+    { role: "tool_result", name: "run_shell_command", text: "3 failing" },
+    { role: "user", text: "Now fix it" },
+  ]);
+
+  const compressed = parseQwenRecords([
+    rec("1", null, "user", user("long ago")),
+    rec("2", "1", "system", {
+      subtype: "chat_compression",
+      systemPayload: {
+        summaryPrefixLength: 1,
+        compressedHistory: [
+          { role: "user", parts: [{ text: "<state_snapshot>goal: fix login</state_snapshot>" }] },
+          { role: "model", parts: [{ text: "kept answer" }] },
+        ],
+      },
+    }),
+    rec("3", "2", "user", user("next")),
+  ]);
+  assert.deepEqual(
+    compressed.map((e) => [e.role, e.text]),
+    [
+      ["summary", "<state_snapshot>goal: fix login</state_snapshot>"],
+      ["assistant", "kept answer"],
+      ["user", "next"],
+    ],
+  );
 });
