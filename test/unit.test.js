@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ADAPTER_IDS, parseCopilotConfigModels, parseModelLines } from "../src/adapters/index.js";
+import { argSize, fitArgPrompt } from "../src/advisor.js";
 import { parseModelSpec } from "../src/config.js";
 import { detectHost, normalizeHost } from "../src/hosts.js";
 import { codexBlock, stripCodexBlock } from "../src/install/index.js";
@@ -195,4 +196,45 @@ test("util: JSONC with comments and trailing commas; middle truncation", () => {
   assert.deepEqual(parseJsonc('{\n // c\n "a": "http://x", /* b */ "b": [1,2,],\n}'), { a: "http://x", b: [1, 2] });
   const t = truncateMiddle("a".repeat(100), 40);
   assert.match(t, /60 characters omitted/);
+});
+
+test("argSize: counts bytes on POSIX and quoting on Windows", () => {
+  assert.equal(argSize("abc", false), 3);
+  assert.equal(argSize("é", false), 2);
+  assert.equal(argSize("it's", false), 4 + 3);
+  assert.equal(argSize("é", true), 1);
+  assert.equal(argSize('say "hi" \\', true), 10 + 3);
+});
+
+test("fitArgPrompt: shrinks the largest part until system + prompt fit", () => {
+  const build = (p) => {
+    const transcript = "t".repeat(Math.min(p.transcriptBudget, 50_000));
+    return { prompt: `${transcript}|${p.context}|${p.question}`, transcriptLength: transcript.length };
+  };
+  const size = (s) => Buffer.byteLength(s);
+  const parts = { transcriptBudget: 50_000, context: `HEAD${"é".repeat(40_000)}TAIL`, question: "q" };
+  const out = fitArgPrompt(build, parts, { limit: 60_000, system: "SYS", size });
+  assert.ok(size(`SYS\n\n${out.prompt}`) <= 60_000);
+  assert.match(out.prompt, /HEAD/);
+  assert.match(out.prompt, /TAIL/);
+  assert.match(out.prompt, /\|q$/, "the question survives");
+  // Already small enough: built once, unchanged.
+  let calls = 0;
+  const small = fitArgPrompt(
+    (p) => {
+      calls++;
+      return build(p);
+    },
+    { transcriptBudget: 10, context: "c", question: "q" },
+    { limit: 60_000, system: "SYS", size },
+  );
+  assert.equal(calls, 1);
+  assert.equal(small.prompt, "tttttttttt|c|q");
+  // Nothing large enough to shrink: the whole prompt is cut in the middle.
+  const blob = fitArgPrompt(
+    () => ({ prompt: "x".repeat(5_000), transcriptLength: 0 }),
+    {},
+    { limit: 1_000, system: "", size },
+  );
+  assert.ok(size(blob.prompt) <= 1_000);
 });

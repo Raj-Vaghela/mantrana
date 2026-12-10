@@ -5,10 +5,50 @@ import { DEFAULTS, loadConfig, parseModelSpec, resolveSetting } from "./config.j
 import { HOSTS } from "./hosts.js";
 import { ADVISOR_SYSTEM_PROMPT, buildAdvisorPrompt } from "./prompt.js";
 import { canReadTranscript, readTranscript, renderTranscript } from "./transcripts/index.js";
-import { ensureDir, formatDuration, stateDir } from "./util.js";
+import { ensureDir, formatDuration, IS_WINDOWS, stateDir, truncateMiddle } from "./util.js";
 
-/** Linux caps a single argv string at 128 KiB, so CLIs that take the prompt as an argument get a smaller budget. */
-const ARG_PROMPT_BUDGET = 100_000;
+/**
+ * CLIs that take the prompt as an argument hit the OS limit on argument size. Linux caps one
+ * argument at 128 KiB, counted in bytes, so non-ASCII text fills it faster. Windows caps the whole
+ * command line at 32,767 UTF-16 characters. `argSize` counts what the OS counts, plus quoting:
+ * Windows escapes `"` and `\`, and the POSIX pseudo-terminal fallback turns each `'` into `'\''`.
+ */
+export const ARG_LIMIT = IS_WINDOWS ? 30_000 : 120_000;
+export const argSize = (s, windows = IS_WINDOWS) =>
+  windows ? s.length + (s.match(/["\\]/g)?.length ?? 0) : Buffer.byteLength(s) + 3 * (s.match(/'/g)?.length ?? 0);
+
+/**
+ * Build the prompt, shrinking the largest part (transcript, brief or question) until the
+ * system prompt plus the prompt fit in one argument. `build` renders the prompt from those parts.
+ */
+export const fitArgPrompt = (
+  build,
+  parts,
+  { limit = ARG_LIMIT, system = ADVISOR_SYSTEM_PROMPT, size = argSize } = {},
+) => {
+  const p = { ...parts };
+  let out = build(p);
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const measured = size(`${system}\n\n${out.prompt}`);
+    if (measured <= limit) return out;
+    const scale = (limit / measured) * 0.9;
+    const lengths = {
+      transcript: out.transcriptLength,
+      context: p.context?.length ?? 0,
+      question: p.question?.length ?? 0,
+    };
+    const largest = Object.keys(lengths).reduce((a, b) => (lengths[b] > lengths[a] ? b : a));
+    if (lengths[largest] < 1_000) break;
+    if (largest === "transcript") p.transcriptBudget = Math.floor(lengths.transcript * scale);
+    else p[largest] = truncateMiddle(p[largest], Math.floor(lengths[largest] * scale));
+    const before = out.prompt.length;
+    out = build(p);
+    if (out.prompt.length >= before) break;
+  }
+  const measured = size(`${system}\n\n${out.prompt}`);
+  if (measured <= limit) return out;
+  return { ...out, prompt: truncateMiddle(out.prompt, Math.floor(out.prompt.length * (limit / measured) * 0.9)) };
+};
 
 export const describeSetting = (hostId, env = process.env) => {
   const setting = resolveSetting(hostId, env);
@@ -80,25 +120,30 @@ export const consult = async ({ hostId, question, context, phase, cwd = process.
   const config = loadConfig();
   const timeoutSec = Number(env.MANTRANA_TIMEOUT_SEC || config.timeoutSec || DEFAULTS.timeoutSec);
   const adapter = ADAPTERS[setting.cli];
-  const budget = Math.min(
-    Number(config.maxContextChars || DEFAULTS.maxContextChars),
-    adapter.promptMode === "arg" ? ARG_PROMPT_BUDGET : Infinity,
-  );
+  const argMode = adapter.promptMode === "arg";
+  const budget = Math.min(Number(config.maxContextChars || DEFAULTS.maxContextChars), argMode ? ARG_LIMIT : Infinity);
 
   const host = HOSTS[setting.host];
   const transcript = host.transcript ? await readTranscript(host.transcript, { cwd, question, env }) : null;
   const briefLength = (context?.length ?? 0) + (question?.length ?? 0);
-  const rendered = transcript
-    ? renderTranscript(transcript.events, Math.max(10_000, budget - briefLength - ADVISOR_SYSTEM_PROMPT.length - 2_000))
-    : null;
-  const prompt = buildAdvisorPrompt({
-    transcriptText: rendered?.text,
-    transcriptSource: transcript?.source,
-    question,
+  const build = (p) => {
+    const r = transcript ? renderTranscript(transcript.events, p.transcriptBudget) : null;
+    const text = buildAdvisorPrompt({
+      transcriptText: r?.text,
+      transcriptSource: transcript?.source,
+      question: p.question,
+      context: p.context,
+      phase,
+      host: host.label,
+    });
+    return { prompt: text, rendered: r, transcriptLength: r?.text.length ?? 0 };
+  };
+  const parts = {
+    transcriptBudget: Math.max(10_000, budget - briefLength - ADVISOR_SYSTEM_PROMPT.length - 2_000),
     context,
-    phase,
-    host: host.label,
-  });
+    question,
+  };
+  const { prompt, rendered } = argMode ? fitArgPrompt(build, parts) : build(parts);
 
   const result = await runAdvisorCli({
     cli: setting.cli,
