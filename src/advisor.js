@@ -67,7 +67,7 @@ export const consult = async ({ hostId, question, context, phase, cwd = process.
       text:
         setting.source === "disabled"
           ? "The advisor is disabled (MANTRANA_DISABLE=1)."
-          : `The advisor is off for ${setting.hostLabel}. The user can turn it on with /advisor (or \`mantrana set <model> --host ${setting.host}\`).`,
+          : `The advisor is off for ${setting.hostLabel}. The user can turn it on with ${HOSTS[setting.host].invoke} (or \`mantrana set <model> --host ${setting.host}\`).`,
     };
   }
   if (!setting.cli) {
