@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import {
+  chmodSync,
   closeSync,
   copyFileSync,
   existsSync,
@@ -7,6 +8,7 @@ import {
   openSync,
   readFileSync,
   readSync,
+  realpathSync,
   renameSync,
   statSync,
   writeFileSync,
@@ -66,12 +68,27 @@ export const parseJsonc = (text) => {
   return JSON.parse(out);
 };
 
-/** Write a file atomically (temp file + rename). */
+/**
+ * Write a file atomically (temp file + rename). An existing file keeps its
+ * permissions (agent configs such as ~/.claude.json are often 0600), and a
+ * symlinked config, as dotfile managers make, is written through to its
+ * target rather than replaced by a plain file. New files are private.
+ */
 export const writeFileAtomic = (path, content) => {
-  ensureDir(dirname(path));
-  const tmp = `${path}.mantrana.${process.pid}.tmp`;
-  writeFileSync(tmp, content);
-  renameSync(tmp, path);
+  let target = path;
+  let mode = 0o600;
+  try {
+    target = realpathSync(path);
+    mode = statSync(target).mode & 0o777;
+  } catch {
+    /* a new file */
+  }
+  ensureDir(dirname(target));
+  const tmp = `${target}.mantrana.${process.pid}.tmp`;
+  writeFileSync(tmp, content, { mode });
+  // writeFileSync applies the umask and leaves a leftover temp file's mode alone.
+  chmodSync(tmp, mode);
+  renameSync(tmp, target);
 };
 
 /** Keep the first backup forever, plus a timestamped one per change. */

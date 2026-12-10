@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -289,6 +289,9 @@ test("setup writes every agent's config, keeps existing entries, is idempotent, 
   const sb = sandbox();
   const h = sb.home;
   writeFileSync(join(h, ".claude.json"), JSON.stringify({ numStartups: 5, mcpServers: { other: { command: "x" } } }));
+  chmodSync(join(h, ".claude.json"), 0o600);
+  const modeOf = (p) => statSync(join(h, p)).mode & 0o777;
+  const posix = process.platform !== "win32";
   mkdirSync(join(h, ".codex"), { recursive: true });
   writeFileSync(join(h, ".codex", "config.toml"), 'model = "gpt-6.2-sol"\n\n[mcp_servers.other]\ncommand = "x"\n');
   mkdirSync(join(h, ".config", "opencode"), { recursive: true });
@@ -307,6 +310,7 @@ test("setup writes every agent's config, keeps existing entries, is idempotent, 
   assert.equal(claude.mcpServers.mantrana.env.MANTRANA_HOST, "claude-code");
   assert.equal(claude.mcpServers.mantrana.timeout, 900000);
   assert.ok(existsSync(join(h, ".claude.json.mantrana.backup")));
+  if (posix) assert.equal(modeOf(".claude.json"), 0o600, "setup keeps ~/.claude.json private");
 
   const toml = readFileSync(join(h, ".codex", "config.toml"), "utf8");
   assert.match(toml, /model = "gpt-6\.2-sol"/);
@@ -347,6 +351,7 @@ test("setup writes every agent's config, keeps existing entries, is idempotent, 
   const claudeAfter = JSON.parse(readFileSync(join(h, ".claude.json"), "utf8"));
   assert.ok(claudeAfter.mcpServers.other);
   assert.equal(claudeAfter.mcpServers.mantrana, undefined);
+  if (posix) assert.equal(modeOf(".claude.json"), 0o600, "uninstall keeps ~/.claude.json private");
   const tomlAfter = readFileSync(join(h, ".codex", "config.toml"), "utf8");
   assert.doesNotMatch(tomlAfter, /advisor/);
   assert.match(tomlAfter, /\[mcp_servers\.other\]/);

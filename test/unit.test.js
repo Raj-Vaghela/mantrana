@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { chmodSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { ADAPTER_IDS, parseCopilotConfigModels, parseModelLines } from "../src/adapters/index.js";
 import { parseModelSpec } from "../src/config.js";
@@ -6,7 +9,7 @@ import { detectHost, normalizeHost } from "../src/hosts.js";
 import { codexBlock, stripCodexBlock } from "../src/install/index.js";
 import { buildAdvisorPrompt } from "../src/prompt.js";
 import { flattenGeneric, parseClaudeRecords, parseCodexRecords, renderTranscript } from "../src/transcripts/index.js";
-import { parseJsonc, truncateMiddle } from "../src/util.js";
+import { parseJsonc, truncateMiddle, writeFileAtomic } from "../src/util.js";
 
 test("parseModelSpec: bare models use the agent's CLI; a known CLI prefix switches CLI", () => {
   assert.deepEqual(parseModelSpec("opus", "claude", ADAPTER_IDS), { cli: "claude", model: "opus", explicitCli: false });
@@ -196,3 +199,35 @@ test("util: JSONC with comments and trailing commas; middle truncation", () => {
   const t = truncateMiddle("a".repeat(100), 40);
   assert.match(t, /60 characters omitted/);
 });
+
+test(
+  "writeFileAtomic: keeps an existing file's mode, writes through symlinks, makes new files private",
+  process.platform === "win32" ? { skip: "POSIX file modes" } : {},
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), "mantrana-write-"));
+    try {
+      const file = join(dir, "config.json");
+      writeFileSync(file, "{}");
+      chmodSync(file, 0o600);
+      writeFileAtomic(file, '{"a":1}');
+      assert.equal(readFileSync(file, "utf8"), '{"a":1}');
+      assert.equal(statSync(file).mode & 0o777, 0o600);
+
+      const real = join(dir, "dotfiles-config.json");
+      writeFileSync(real, "{}");
+      chmodSync(real, 0o640);
+      const link = join(dir, "link.json");
+      symlinkSync(real, link);
+      writeFileAtomic(link, "updated");
+      assert.ok(lstatSync(link).isSymbolicLink(), "the symlink stays a symlink");
+      assert.equal(readFileSync(real, "utf8"), "updated");
+      assert.equal(statSync(real).mode & 0o777, 0o640);
+
+      const fresh = join(dir, "new", "fresh.json");
+      writeFileAtomic(fresh, "{}");
+      assert.equal(statSync(fresh).mode & 0o777, 0o600);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
