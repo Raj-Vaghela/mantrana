@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -352,6 +352,21 @@ test("setup writes every agent's config, keeps existing entries, is idempotent, 
   assert.match(tomlAfter, /\[mcp_servers\.other\]/);
   assert.ok(!existsSync(join(h, ".claude", "skills", "advisor")));
   assert.ok(!existsSync(join(h, ".agents", "skills", "advisor")));
+});
+
+test("setup doesn't record npx's temporary or a project's own PATH folders", () => {
+  const sb = sandbox();
+  const npxBin = join(sb.home, ".npm", "_npx", "0123abcd", "node_modules", ".bin");
+  const projectBin = join(sb.work, "node_modules", ".bin");
+  const gyp = join(sb.home, "npm", "node_modules", "@npmcli", "run-script", "lib", "node-gyp-bin");
+  const keep = join(sb.home, "tools", "bin");
+  const PATH = [npxBin, projectBin, gyp, keep, sb.env.PATH].join(delimiter);
+  const r = runCli(sb, ["setup", "--host", "claude-code", "--yes"], { PATH });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const entry = JSON.parse(readFileSync(join(sb.home, ".claude.json"), "utf8")).mcpServers.mantrana;
+  const extra = entry.env.MANTRANA_EXTRA_PATH.split(delimiter);
+  assert.ok(extra.includes(keep));
+  for (const dir of [npxBin, projectBin, gyp]) assert.ok(!extra.includes(dir), `recorded ${dir}`);
 });
 
 test("setup refuses to overwrite someone else's advisor server unless forced", () => {
