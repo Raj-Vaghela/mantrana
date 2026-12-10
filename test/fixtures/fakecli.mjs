@@ -26,6 +26,14 @@ if (mode === "auth") {
   process.exit(1);
 }
 
+// Gemini CLI 0.73 refuses headless runs in an untrusted folder unless told to trust it.
+if (name === "gemini" && argv.includes("-p") && process.env.GEMINI_CLI_TRUST_WORKSPACE !== "true") {
+  process.stderr.write(
+    "Gemini CLI is not running in a trusted directory. To proceed, either use `--skip-trust`, set the `GEMINI_CLI_TRUST_WORKSPACE=true` environment variable, or trust this directory in interactive mode.\n",
+  );
+  process.exit(1);
+}
+
 switch (name) {
   case "claude": {
     if (mode === "reject-flag" && argv.includes("--tools")) {
