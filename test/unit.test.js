@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { ADAPTER_IDS, parseCopilotConfigModels, parseModelLines } from "../src/adapters/index.js";
 import { parseModelSpec } from "../src/config.js";
 import { detectHost, normalizeHost } from "../src/hosts.js";
 import { codexBlock, stripCodexBlock } from "../src/install/index.js";
 import { buildAdvisorPrompt } from "../src/prompt.js";
-import { flattenGeneric, parseClaudeRecords, parseCodexRecords, renderTranscript } from "../src/transcripts/index.js";
+import {
+  flattenGeneric,
+  parseClaudeRecords,
+  parseCodexRecords,
+  readTranscript,
+  renderTranscript,
+} from "../src/transcripts/index.js";
 import { parseJsonc, truncateMiddle } from "../src/util.js";
 
 test("parseModelSpec: bare models use the agent's CLI; a known CLI prefix switches CLI", () => {
@@ -195,4 +204,37 @@ test("util: JSONC with comments and trailing commas; middle truncation", () => {
   assert.deepEqual(parseJsonc('{\n // c\n "a": "http://x", /* b */ "b": [1,2,],\n}'), { a: "http://x", b: [1, 2] });
   const t = truncateMiddle("a".repeat(100), 40);
   assert.match(t, /60 characters omitted/);
+});
+
+test("codex reader: never falls back to another project's newest session", async () => {
+  const root = mkdtempSync(join(tmpdir(), "mantrana-codex-"));
+  try {
+    const env = { CODEX_HOME: join(root, ".codex") };
+    const day = join(env.CODEX_HOME, "sessions", "2026", "12", "10");
+    mkdirSync(day, { recursive: true });
+    const here = join(root, "work", "here");
+    const elsewhere = join(root, "work", "elsewhere");
+    const rollout = (cwd, text) =>
+      [
+        { type: "session_meta", payload: { id: "x", cwd } },
+        { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } },
+      ]
+        .map((r) => JSON.stringify(r))
+        .join("\n");
+    writeFileSync(
+      join(day, "rollout-2026-12-10T10-00-00-other.jsonl"),
+      rollout(elsewhere, "OTHER_PROJECT secret plan"),
+    );
+    const ask = (question) => readTranscript("codex", { cwd: here, question, env });
+
+    assert.equal(await ask("Is the cache layer design sound?"), null, "another project's session was used");
+    // A session holding this very question is the caller's, whatever folder it records.
+    const asked = await ask("OTHER_PROJECT secret plan");
+    assert.match(asked.events[0].text, /OTHER_PROJECT/);
+    // This folder's own session is used.
+    writeFileSync(join(day, "rollout-2026-12-10T11-00-00-mine.jsonl"), rollout(here, "MY_PROJECT question"));
+    assert.match((await ask("Is the cache layer design sound?")).events[0].text, /MY_PROJECT/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

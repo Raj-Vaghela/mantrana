@@ -66,7 +66,9 @@ switch (name) {
     }
     if (argv[0] === "session" && argv[1] === "list") {
       process.stdout.write(
-        JSON.stringify([{ id: "ses_abc", directory: process.cwd(), time: { updated: Date.now() } }]),
+        JSON.stringify([
+          { id: "ses_abc", directory: process.env.FAKE_OPENCODE_DIR || process.cwd(), time: { updated: Date.now() } },
+        ]),
       );
       break;
     }
