@@ -29,7 +29,7 @@ node cli/mantrana.js help
 
 - Keep each PR to one change, with a test where behaviour changes.
 - Say which agent and CLI version you tried it with if it touches adapters, transcripts or setup.
-- Use [Conventional Commits](https://www.conventionalcommits.org/) for PR titles (`fix(codex): …`, `feat(adapters): add Kiro`). Releases and the changelog are generated from them.
+- Use [Conventional Commits](https://www.conventionalcommits.org/) for PR titles (`fix(codex): …`, `feat(adapters): add Kiro`). Releases and the changelog are generated from them. Maintainers: see [docs/releasing.md](docs/releasing.md).
 - CI must pass on Linux and macOS. Windows runs too but doesn't block merges yet.
 
 ## AI assistance

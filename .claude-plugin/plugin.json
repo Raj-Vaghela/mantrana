@@ -13,7 +13,8 @@
     "mantrana": {
       "command": "npx",
       "args": ["-y", "mantrana@latest", "mcp"],
-      "env": { "MANTRANA_HOST": "claude-code" }
+      "env": { "MANTRANA_HOST": "claude-code" },
+      "timeout": 900000
     }
   }
 }
