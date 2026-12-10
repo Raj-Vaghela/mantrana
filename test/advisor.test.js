@@ -270,6 +270,45 @@ test("opencode: transcript via `opencode export`, reasoning excluded", posixOnly
   c.close();
 });
 
+test("gemini: trusts mantrana's run folder and reads this project's chat log", posixOnly, async () => {
+  const sb = sandbox({ MANTRANA_HOST: "gemini-cli" });
+  const gemini = join(sb.home, ".gemini");
+  mkdirSync(join(gemini, "tmp", "project", "chats"), { recursive: true });
+  writeFileSync(join(gemini, "projects.json"), JSON.stringify({ projects: { [sb.work]: "project" } }));
+  const records = [
+    { sessionId: "s1", projectHash: "h", kind: "main" },
+    { id: "u1", type: "user", content: [{ text: "Fix the login bug" }] },
+    {
+      id: "g1",
+      type: "gemini",
+      content: [{ text: "Running the tests" }],
+      toolCalls: [{ id: "c1", name: "run_shell_command", args: { command: "npm test" } }],
+    },
+    {
+      $patch: {
+        id: "g1",
+        toolCalls: [{ id: "c1", result: [{ functionResponse: { response: { output: "MARKER_TOOL_RESULT" } } }] }],
+      },
+    },
+    { id: "u2", type: "user", content: "REWOUND_SECRET" },
+    { $rewindTo: "u2" },
+  ];
+  writeFileSync(
+    join(gemini, "tmp", "project", "chats", "session-2026-12-10T10-00-abcd1234.jsonl"),
+    records.map((r) => JSON.stringify(r)).join("\n"),
+  );
+  const c = mcpClient(sb);
+  await c.init();
+  await c.call("advisor_config", { action: "set", model: "gemini-3.5-pro" });
+  const r = textOf(await c.call("advisor", { question: "Is the fix right?", context: "brief" }));
+  assert.match(r, /reviewed the conversation/);
+  assert.match(r, /Gemini CLI session session-2026-12-10T10-00-abcd1234/);
+  assert.match(r, /\[saw-marker=true\]/);
+  const run = fakeLog(sb).find((l) => l.name === "gemini" && l.argv.includes("-p"));
+  assert.doesNotMatch(run.stdin, /REWOUND_SECRET/);
+  c.close();
+});
+
 test("statuses: declined, timeout, auth error; nested runs expose no tools", posixOnly, async () => {
   const sb = sandbox({ MANTRANA_HOST: "gemini-cli" });
   runCli(sb, ["set", "gemini-3.5-pro", "--host", "gemini-cli"]);

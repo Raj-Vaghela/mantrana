@@ -1,11 +1,22 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { ADAPTER_IDS, parseCopilotConfigModels, parseModelLines } from "../src/adapters/index.js";
 import { parseModelSpec } from "../src/config.js";
 import { detectHost, normalizeHost } from "../src/hosts.js";
 import { codexBlock, stripCodexBlock } from "../src/install/index.js";
 import { buildAdvisorPrompt } from "../src/prompt.js";
-import { flattenGeneric, parseClaudeRecords, parseCodexRecords, renderTranscript } from "../src/transcripts/index.js";
+import {
+  flattenGeneric,
+  parseClaudeRecords,
+  parseCodexRecords,
+  parseGeminiRecords,
+  readTranscript,
+  renderTranscript,
+} from "../src/transcripts/index.js";
 import { parseJsonc, truncateMiddle } from "../src/util.js";
 
 test("parseModelSpec: bare models use the agent's CLI; a known CLI prefix switches CLI", () => {
@@ -195,4 +206,88 @@ test("util: JSONC with comments and trailing commas; middle truncation", () => {
   assert.deepEqual(parseJsonc('{\n // c\n "a": "http://x", /* b */ "b": [1,2,],\n}'), { a: "http://x", b: [1, 2] });
   const t = truncateMiddle("a".repeat(100), 40);
   assert.match(t, /60 characters omitted/);
+});
+
+test("parseGeminiRecords: replays Gemini CLI's session log (patches, rewinds, boilerplate)", () => {
+  const events = parseGeminiRecords([
+    { sessionId: "s1", projectHash: "h", startTime: "t", lastUpdated: "t", kind: "main" },
+    { id: "u0", type: "user", content: [{ text: "<session_context>\nThis is the Gemini CLI." }] },
+    { $set: { lastUpdated: "t" } },
+    { id: "u1", type: "user", content: [{ text: "Fix the failing test" }] },
+    {
+      id: "g1",
+      type: "gemini",
+      content: [{ text: "private reasoning", thought: true }, { text: "Running the tests" }],
+      toolCalls: [{ id: "c1", name: "run_shell_command", args: { command: "npm test" }, status: "executing" }],
+    },
+    {
+      $patch: {
+        id: "g1",
+        toolCalls: [{ id: "c1", result: [{ functionResponse: { id: "c1", response: { output: "3 failing" } } }] }],
+      },
+    },
+    { id: "u2", type: "user", content: "a message the user rewound" },
+    { id: "g2", type: "gemini", content: "an answer to it" },
+    { $rewindTo: "u2" },
+    { id: "i1", type: "info", content: "noise" },
+    { id: "u3", type: "user", content: [{ text: "Now fix it" }] },
+    { $patch: { updates: [{ id: "u3", content: "Now fix it properly" }] } },
+    { id: "x1", type: "user", content: "removed later" },
+    { $patch: { removeIds: ["x1"] } },
+  ]);
+  assert.deepEqual(events, [
+    { role: "user", text: "Fix the failing test" },
+    { role: "assistant", text: "Running the tests" },
+    { role: "tool_call", name: "run_shell_command", text: '{"command":"npm test"}' },
+    { role: "tool_result", name: undefined, text: "3 failing" },
+    { role: "user", text: "Now fix it properly" },
+  ]);
+});
+
+test("gemini reader: finds this project's chats through projects.json, never another project's", async () => {
+  const root = mkdtempSync(join(tmpdir(), "mantrana-gemini-"));
+  const env = { GEMINI_CLI_HOME: root };
+  const gemini = join(root, ".gemini");
+  const chat = (dir, name, text) => {
+    mkdirSync(join(gemini, "tmp", dir, "chats"), { recursive: true });
+    const lines = [
+      { sessionId: name, projectHash: "h" },
+      { id: "u1", type: "user", content: [{ text }] },
+    ];
+    const path = join(gemini, "tmp", dir, "chats", name);
+    writeFileSync(path, lines.map((l) => JSON.stringify(l)).join("\n"));
+    return path;
+  };
+  try {
+    const here = join(root, "work", "app");
+    const other = join(root, "work", "other");
+    mkdirSync(gemini, { recursive: true });
+    writeFileSync(join(gemini, "projects.json"), JSON.stringify({ projects: { [here]: "app", [other]: "other" } }));
+    const mine = chat("app", "session-2026-12-10T10-00-aaaa.jsonl", "THIS_PROJECT is this plan sound?");
+    chat("other", "session-2026-12-10T11-00-bbbb.jsonl", "OTHER_PROJECT is this plan sound?");
+    const old = (Date.now() - 60_000) / 1000;
+    utimesSync(mine, old, old);
+
+    const found = await readTranscript("gemini", { cwd: here, question: "is this plan sound?", env });
+    assert.match(found.events[0].text, /THIS_PROJECT/);
+    assert.match(found.source, /^Gemini CLI session session-2026-12-10T10-00-aaaa/);
+    assert.equal(await readTranscript("gemini", { cwd: join(root, "work", "unknown"), env }), null);
+
+    // Without the registry, the .project_root marker identifies the folder.
+    writeFileSync(join(gemini, "projects.json"), "{}");
+    writeFileSync(join(gemini, "tmp", "app", ".project_root"), here);
+    assert.match((await readTranscript("gemini", { cwd: here, env })).events[0].text, /THIS_PROJECT/);
+
+    // Older releases: tmp/<sha256 of the folder>/chats/session-*.json holding { messages }.
+    const legacyCwd = join(root, "work", "legacy");
+    const hash = createHash("sha256").update(legacyCwd).digest("hex");
+    mkdirSync(join(gemini, "tmp", hash, "chats"), { recursive: true });
+    writeFileSync(
+      join(gemini, "tmp", hash, "chats", "session-1.json"),
+      JSON.stringify({ messages: [{ id: "1", type: "user", content: "LEGACY question" }] }),
+    );
+    assert.match((await readTranscript("gemini", { cwd: legacyCwd, env })).events[0].text, /LEGACY/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
