@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { home, IS_WINDOWS, readJson, runProcess, scratchDir, stripAnsi, which } from "../util.js";
@@ -173,7 +174,7 @@ const codex = {
     return { models, note: models.length ? undefined : "Could not read `codex debug models`; type a model id." };
   },
   build({ model, effort, system, prompt }) {
-    const outFile = join(scratchDir(), `codex-last-${process.pid}-${Date.now()}.txt`);
+    const outFile = join(scratchDir(), `codex-last-${randomUUID()}.txt`);
     const base = [
       "exec",
       "--model",

@@ -5,7 +5,7 @@ import { DEFAULTS, loadConfig, parseModelSpec, resolveSetting } from "./config.j
 import { HOSTS } from "./hosts.js";
 import { ADVISOR_SYSTEM_PROMPT, buildAdvisorPrompt } from "./prompt.js";
 import { canReadTranscript, readTranscript, renderTranscript } from "./transcripts/index.js";
-import { ensureDir, formatDuration, stateDir } from "./util.js";
+import { ensureDir, ensureStateDir, formatDuration, stateDir } from "./util.js";
 
 /** Linux caps a single argv string at 128 KiB, so CLIs that take the prompt as an argument get a smaller budget. */
 const ARG_PROMPT_BUDGET = 100_000;
@@ -32,7 +32,7 @@ export const describeSetting = (hostId, env = process.env) => {
 
 const log = (entry) => {
   try {
-    const dir = ensureDir(join(stateDir(), "logs"));
+    const dir = ensureDir(join(ensureStateDir(), "logs"));
     appendFileSync(join(dir, "advisor.jsonl"), `${JSON.stringify({ time: new Date().toISOString(), ...entry })}\n`);
   } catch {
     /* logging is best effort */
@@ -41,8 +41,7 @@ const log = (entry) => {
 
 const saveLastAdvice = (text) => {
   try {
-    ensureDir(stateDir());
-    writeFileSync(join(stateDir(), "last-advice.md"), text);
+    writeFileSync(join(ensureStateDir(), "last-advice.md"), text, { mode: 0o600 });
   } catch {
     /* best effort */
   }

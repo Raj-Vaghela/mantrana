@@ -6,7 +6,10 @@ const [name, ...argv] = process.argv.slice(2);
 const mode = process.env.FAKE_MODE || "ok";
 const stdin = process.stdin.isTTY ? "" : readFileSync(0, "utf8");
 if (process.env.FAKE_LOG) {
-  appendFileSync(process.env.FAKE_LOG, `${JSON.stringify({ name, argv, stdin, depth: process.env.MANTRANA_DEPTH })}\n`);
+  appendFileSync(
+    process.env.FAKE_LOG,
+    `${JSON.stringify({ name, argv, stdin, cwd: process.cwd(), depth: process.env.MANTRANA_DEPTH })}\n`,
+  );
 }
 
 const flag = (f) => {
