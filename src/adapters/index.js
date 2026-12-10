@@ -378,10 +378,11 @@ const qwen = {
     const base = ["-m", model, "-o", "json"];
     return {
       stdin: `${system}\n\n${prompt}`,
+      // The instruction goes first: --allowed-mcp-server-names takes a list and would swallow it.
       variants: [
-        [...base, "--approval-mode", "plan", "--allowed-mcp-server-names", "__advisor_none__", ANSWER_NOW],
-        [...base, "--approval-mode", "plan", ANSWER_NOW],
-        [...base, ANSWER_NOW],
+        [ANSWER_NOW, ...base, "--approval-mode", "plan", "--allowed-mcp-server-names", "__advisor_none__"],
+        [ANSWER_NOW, ...base, "--approval-mode", "plan"],
+        [ANSWER_NOW, ...base],
       ],
       parse: geminiParse,
     };

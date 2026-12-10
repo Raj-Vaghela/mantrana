@@ -317,6 +317,49 @@ test("gemini: trusts mantrana's run folder and reads this project's chat log", p
   c.close();
 });
 
+test("qwen: reads this project's chat (active branch only); the instruction isn't swallowed", posixOnly, async () => {
+  const sb = sandbox({ MANTRANA_HOST: "qwen-code" });
+  const slug = sb.work.replace(/[^a-zA-Z0-9]/g, "-");
+  const chats = join(sb.home, ".qwen", "projects", slug, "chats");
+  mkdirSync(chats, { recursive: true });
+  const rec = (uuid, parentUuid, type, parts, role = "user") => ({
+    uuid,
+    parentUuid,
+    sessionId: "q1",
+    cwd: sb.work,
+    type,
+    message: { role, parts },
+  });
+  const records = [
+    rec("1", null, "user", [{ text: "Fix the login bug" }]),
+    rec(
+      "2",
+      "1",
+      "assistant",
+      [{ functionCall: { name: "run_shell_command", args: { command: "npm test" } } }],
+      "model",
+    ),
+    rec("3", "2", "tool_result", [
+      { functionResponse: { name: "run_shell_command", response: { output: "MARKER_TOOL_RESULT" } } },
+    ]),
+    rec("4", "3", "user", [{ text: "ABANDONED_BRANCH" }]),
+    rec("5", "3", "user", [{ text: "Is the fix right?" }]),
+  ];
+  writeFileSync(join(chats, "q1.jsonl"), records.map((r) => JSON.stringify(r)).join("\n"));
+  const c = mcpClient(sb);
+  await c.init();
+  await c.call("advisor_config", { action: "set", model: "qwen3-coder-plus" });
+  const r = textOf(await c.call("advisor", { question: "Is the fix right?", context: "brief" }));
+  assert.match(r, /Qwen Code session q1/);
+  assert.match(r, /\[saw-marker=true\]/);
+  const run = fakeLog(sb).find((l) => l.name === "qwen");
+  assert.doesNotMatch(run.stdin, /ABANDONED_BRANCH/);
+  // Qwen's --allowed-mcp-server-names takes a list, so a prompt placed after it would be swallowed.
+  const instruction = run.argv.findIndex((a) => a.startsWith("Act as the advisor"));
+  assert.ok(instruction >= 0 && instruction < run.argv.indexOf("--allowed-mcp-server-names"));
+  c.close();
+});
+
 test("statuses: declined, timeout, auth error; nested runs expose no tools", posixOnly, async () => {
   const sb = sandbox({ MANTRANA_HOST: "gemini-cli" });
   runCli(sb, ["set", "gemini-3.5-pro", "--host", "gemini-cli"]);

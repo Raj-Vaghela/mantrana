@@ -337,19 +337,6 @@ const loadRecords = (path) => {
   }
 };
 
-const readGeminiLike =
-  (dirName) =>
-  ({ cwd, question }) => {
-    const root = join(home(), dirName, "tmp");
-    if (!existsSync(root)) return null;
-    const hash = createHash("sha256").update(resolve(cwd)).digest("hex");
-    const own = listFiles(join(root, hash), (n) => /\.(json|jsonl)$/.test(n), 2);
-    const all = own.length ? own : listFiles(root, (n) => /^session-.*\.(json|jsonl)$/.test(n), 3);
-    const path = pickSession(all, { question });
-    if (!path) return null;
-    return { events: flattenGeneric(loadRecords(path)), source: `session ${path.split(/[\\/]/).slice(-1)[0]}`, path };
-  };
-
 /* ------------------------------------------------------------- Gemini CLI */
 // Gemini CLI keeps each project's chats in ~/.gemini/tmp/<id>/chats/session-*.jsonl, where
 // ~/.gemini/projects.json maps the project folder to its id. Older releases used a sha256 of the
@@ -491,6 +478,117 @@ const readCopilot = ({ question, env }) => {
   };
 };
 
+/* -------------------------------------------------------------- Qwen Code */
+// Qwen Code keeps chats in ~/.qwen/projects/<folder, non-alphanumerics as "-">/chats/<id>.jsonl.
+// Records form a tree through parentUuid (a rewind starts a new branch) and the active branch
+// ends at the last record. Content is in message.parts, as in the Gemini API.
+
+const contentEvents = (role, parts) => {
+  const events = [];
+  for (const part of Array.isArray(parts) ? parts : []) {
+    if (part?.functionCall) {
+      events.push({
+        role: "tool_call",
+        name: part.functionCall.name,
+        text: JSON.stringify(part.functionCall.args ?? {}),
+      });
+    } else if (part?.functionResponse) {
+      events.push({
+        role: "tool_result",
+        name: part.functionResponse.name,
+        text: asText(part.functionResponse.response),
+      });
+    } else if (typeof part?.text === "string" && part.text.trim() && !part.thought) {
+      if (role === "user" && /^\s*<system-reminder>/.test(part.text)) continue;
+      events.push({ role, text: part.text });
+    }
+  }
+  return events;
+};
+
+const qwenRole = (content) => (content?.role === "model" ? "assistant" : "user");
+
+export const parseQwenRecords = (records) => {
+  const all = records.filter((r) => r && typeof r === "object" && typeof r.type === "string");
+  let chain = all;
+  const last = all.at(-1);
+  if (last?.uuid && all.some((r) => r.parentUuid)) {
+    const byId = new Map(all.filter((r) => r.uuid).map((r) => [r.uuid, r]));
+    const seen = new Set();
+    chain = [];
+    for (let r = last; r && !seen.has(r.uuid); r = byId.get(r.parentUuid)) {
+      seen.add(r.uuid);
+      chain.push(r);
+    }
+    chain.reverse();
+  }
+  let events = [];
+  for (const r of chain) {
+    if (r.type === "system") {
+      if (r.subtype === "session_clear") events = [];
+      const history = r.subtype === "chat_compression" ? r.systemPayload?.compressedHistory : null;
+      if (Array.isArray(history)) {
+        // The compressed history replaces everything before it: a summary, then the turns it kept.
+        const prefix = Math.max(1, Number(r.systemPayload.summaryPrefixLength) || 0);
+        const summary = history
+          .slice(0, prefix)
+          .flatMap((c) => contentEvents("user", c?.parts))
+          .map((e) => e.text)
+          .filter(Boolean)
+          .join("\n\n");
+        events = summary ? [{ role: "summary", text: summary }] : [];
+        for (const c of history.slice(prefix)) events.push(...contentEvents(qwenRole(c), c?.parts));
+      }
+      continue;
+    }
+    if (r.type === "user" || r.type === "assistant" || r.type === "tool_result") {
+      events.push(...contentEvents(r.type === "assistant" ? "assistant" : "user", r.message?.parts));
+    }
+  }
+  return events;
+};
+
+const firstRecordCwd = (path) => {
+  try {
+    return (
+      JSON.parse(
+        readFileSync(path, "utf8")
+          .slice(0, 64 * 1024)
+          .split("\n")[0],
+      )?.cwd ?? null
+    );
+  } catch {
+    return null;
+  }
+};
+
+/** Only this project's chats: another project's session is never sent to the advisor. */
+const readQwen = ({ cwd, question }) => {
+  const projects = join(home(), ".qwen", "projects");
+  if (!existsSync(projects)) return null;
+  const slug = (IS_WINDOWS ? resolve(cwd).toLowerCase() : resolve(cwd)).replace(/[^a-zA-Z0-9]/g, "-");
+  let candidates = listFiles(join(projects, slug, "chats"), (n) => n.endsWith(".jsonl"));
+  if (!candidates.length) {
+    // Very long paths get a shortened folder name, but every record names its cwd.
+    const now = Date.now();
+    candidates = listFiles(projects, (n) => n.endsWith(".jsonl"), 2).filter((p) => {
+      if (!/[\\/]chats[\\/][^\\/]+$/.test(p) || now - mtimeMs(p) > RECENT_MS) return false;
+      const recorded = firstRecordCwd(p);
+      return Boolean(recorded) && samePath(recorded, cwd);
+    });
+  }
+  const path = pickSession(candidates, { question });
+  if (!path) return null;
+  return {
+    events: parseQwenRecords(readJsonl(path)),
+    source: `Qwen Code session ${path
+      .split(/[\\/]/)
+      .pop()
+      .replace(/\.jsonl$/, "")}`,
+    path,
+  };
+};
+
 /** OpenCode keeps sessions in SQLite; its own CLI exports them as JSON. */
 const readOpencode = async ({ cwd, env }) => {
   const bin = which(process.env.MANTRANA_CLI_OPENCODE || "opencode");
@@ -534,7 +632,7 @@ const READERS = {
   codex: readCodex,
   opencode: readOpencode,
   gemini: readGemini,
-  qwen: readGeminiLike(".qwen"),
+  qwen: readQwen,
   copilot: readCopilot,
 };
 
