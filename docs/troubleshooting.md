@@ -15,6 +15,8 @@ Start with `mantrana doctor`. It shows, for each agent found on this computer, w
 | The advisor “reviewed your brief”, not the conversation | That agent's sessions aren't readable, or the reader couldn't find the current one                  | Expected for Antigravity and Cursor. Elsewhere, open an issue with `mantrana doctor` output.                                    |
 | Setup refuses to change a file                          | An entry named `mantrana` exists that mantrana didn't write                                         | Remove it, or rerun with `--force`.                                                                                             |
 
+On Windows, mantrana runs each CLI's npm shim (`claude.cmd`, `codex.cmd`, …) without cmd.exe, so newlines and quotes reach the CLI intact. One gap remains: when `agy` prints nothing to a pipe, macOS and Linux re-run it in a pseudo-terminal, but Windows has no fallback.
+
 Logs: `~/.mantrana/logs/advisor.jsonl` (one line per call), and the latest advice in `~/.mantrana/last-advice.md`.
 
 Still stuck? [Open an issue](https://github.com/Raj-Vaghela/mantrana/issues/new/choose) and include `mantrana doctor` output.
