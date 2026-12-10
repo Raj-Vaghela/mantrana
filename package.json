@@ -22,6 +22,7 @@
   },
   "scripts": {
     "test": "node --test test/unit.test.js test/advisor.test.js",
+    "test:pack": "node test/pack.mjs",
     "lint": "biome check .",
     "format": "biome check --write .",
     "check": "npm run lint && npm test && npm pack --dry-run"
