@@ -56,6 +56,6 @@
   "author": "Raj Vaghela",
   "license": "MIT",
   "devDependencies": {
-    "@biomejs/biome": "2.6.10"
+    "@biomejs/biome": "2.6.11"
   }
 }
